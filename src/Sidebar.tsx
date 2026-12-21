@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CloudUpload, FileText,
-  FolderArchive, FolderPlus, Package, PlugZap, Plus, Server, Settings2, Sparkles,
+  FolderArchive, FolderPlus, Link2, Package, PlugZap, Plus, Server, Settings2, Sparkles,
 } from 'lucide-react'
 import { imageUrl } from './icons'
 import { pathOf, skillInfo, type Page, type Project } from './model'
@@ -61,9 +61,11 @@ export function Sidebar({ project, navigate, add, plugins, create, browse, files
           {skills.map((skill, index) => <button key={index} aria-current={page.kind === 'skill' && index === page.index && 'page'}
             onClick={() => navigate({ kind: 'skill', index })}><FileText size={15} /><span>{skillTitle(skill)}</span></button>)}
         </Collection>
-        <Collection label="MCP servers" icon={<Server className="teal" size={17} />} count={servers.length} addLabel="Add MCP server" add={() => add('server')}>
+        <Collection label="Connectors" icon={<Server className="teal" size={17} />} count={servers.length} addLabel="Add MCP server" add={() => add('server')}>
           {servers.map((server, index) => <button key={index} aria-current={page.kind === 'server' && index === page.index && 'page'}
-            onClick={() => navigate({ kind: 'server', index })}><PlugZap size={15} /><span>{server.displayName || 'Untitled server'}</span></button>)}
+            onClick={() => navigate({ kind: 'server', index })}>
+            {server.toolSource ? <PlugZap size={15} /> : <Link2 size={15} />}<span>{server.displayName || 'Untitled connector'}</span>
+          </button>)}
         </Collection>
       </nav>
     </div>

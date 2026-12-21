@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Check, CircleHelp, ImageUp, Maximize2, Minimize2, Paperclip, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { Editor } from './Editor'
 import { checkCompanions } from './archive'
-import { editSkill, message, pathOf, safePath, schemaUrl, validName, type Manifest, type Project, type Skill, type readSkill } from './model'
+import { changeVersion, editSkill, message, pathOf, safePath, validName, type Manifest, type Project, type Skill, type readSkill } from './model'
+import { versions } from './manifestValidation'
 import { imageUrl, processIcon } from './icons'
 
 type Report = (text: string) => void
@@ -156,11 +157,16 @@ export function Settings({ project, onChange, report }: {
             <input aria-label="Accent hex" className="mono" value={m.accentColor} onChange={e => update({ accentColor: e.target.value })} /></div>
         </label>
         <label className="field"><span>Manifest version</span>
-          <select value={m.manifestVersion} onChange={e => update({ manifestVersion: e.target.value, $schema: schemaUrl(e.target.value) })}>
-            {[...new Set(['1.29', '1.28', m.manifestVersion])].map(v => <option key={v}>{v}</option>)}
+          <select value={m.manifestVersion} onChange={e => onChange(changeVersion(project, e.target.value))}>
+            {[...new Set([...versions, m.manifestVersion])].map(v => <option key={v}>{v}</option>)}
           </select>
+          {m.manifestVersion === 'devPreview' && <small className="hint">Keep devPreview to preserve the preview format. Choosing a stable version removes packageName from the ZIP.</small>}
         </label>
       </div>
+      {m.manifestVersion === 'devPreview' && <label className="field"><span>Package name <small>Optional</small></span>
+        <input className="mono" placeholder="com.example.myplugin" maxLength={64} value={m.packageName ?? ''}
+          onChange={e => update({ packageName: e.target.value || undefined })} />
+      </label>}
       <label className="field"><span>Plugin ID</span><div className="line">
         <input className="mono" value={m.id} onChange={e => update({ id: e.target.value })} />
         <button className="btn" title="Generate new ID" aria-label="Generate new ID" onClick={() => {
@@ -176,7 +182,7 @@ export function Settings({ project, onChange, report }: {
         </label>)}
     </>}
     {tab === 'Capabilities' && <>
-      <p className="hint">Skills and MCP servers are registered automatically. Only request additional Microsoft 365 app permissions your plugin needs.</p>
+      <p className="hint">Skills and connectors are registered automatically. Only request additional Microsoft 365 app permissions your plugin needs.</p>
       {([['identity', 'Read user identity'], ['messageTeamMembers', 'Message team members']] as const).map(([key, label]) => {
         const permissions = m.permissions ?? []
         return <label key={key} className="check-row">

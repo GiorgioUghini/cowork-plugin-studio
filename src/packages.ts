@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Files } from './archive.ts'
 import {
-  changeSkill, decode, editSkill, encode, json, newManifest, parseManifest, pathOf, readSkill,
+  changeSkill, decode, editSkill, encode, json, newManifest, parse, parseManifest, pathOf, readSkill,
   safePath, slug, validName, withSkills, type Connector, type Manifest, type Project, type Skill,
 } from './model.ts'
 
@@ -70,7 +70,7 @@ const pluginInfo = z.object({
 export function convertPlugin(files: Files, icons: Record<'color.png' | 'outline.png', Uint8Array>) {
   const path = ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', '.plugin/plugin.json', 'plugin.json'].find(p => files[p])
   if (!path) throw new Error('Missing plugin.json')
-  const info = pluginInfo.parse(JSON.parse(decode(files[path])))
+  const info = parse(pluginInfo, decode(files[path]), path)
   const manifest = newManifest(info.name.slice(0, 30))
   if (info.author) manifest.developer.name = typeof info.author === 'string' ? info.author : info.author.name
   if (info.version) manifest.version = info.version
@@ -78,7 +78,7 @@ export function convertPlugin(files: Files, icons: Record<'color.png' | 'outline
   if (info.description) manifest.description = { short: info.description.slice(0, 80), full: info.description }
   const config = typeof info.mcpServers === 'string' ? pathOf(info.mcpServers) : files['.mcp.json'] ? '.mcp.json' : 'mcp.json'
   const servers = typeof info.mcpServers === 'object' ? info.mcpServers :
-    files[config] ? openServers.parse(JSON.parse(decode(files[config])).mcpServers) : {}
+    files[config] ? parse(z.object({ mcpServers: openServers }), decode(files[config]), config).mcpServers : {}
   const connectors: Connector[] = []
   for (const [name, server] of Object.entries(servers)) {
     if (!server.url?.startsWith('https://')) throw new Error(`${name}: Cowork only supports remote HTTPS servers.`)
@@ -89,7 +89,7 @@ export function convertPlugin(files: Files, icons: Record<'color.png' | 'outline
   if (connectors.length) manifest.agentConnectors = connectors
   const entries = Object.entries(files).filter(([p]) => /^skills\/[^/]+\//.test(p))
   const folders = entries.filter(([p]) => /^skills\/[^/]+\/SKILL\.md$/.test(p)).map(([p]) => p.split('/').slice(0, 2).join('/'))
-  if (!folders.length && !connectors.length) throw new Error('No compatible skills or HTTPS servers in this plugin.')
+  if (!folders.length && !connectors.length) throw new Error('No Cowork components found. Add skills/<name>/SKILL.md or an HTTPS server in .mcp.json. Claude agents, commands and hooks can’t be converted.')
   if (folders.length) manifest.agentSkills = folders.map(folder => ({ folder: `./${folder}` }))
   return importPlugin({
     ...Object.fromEntries(entries), 'manifest.json': encode(json(manifest)),

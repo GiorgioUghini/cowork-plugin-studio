@@ -1,7 +1,40 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addSkills, buildProject, convertPlugin, importPlugin, packageFiles } from '../src/packages.ts'
-import { changeSkill, decode, editJson, editSkill, encode, json, newManifest, newSkill, readSkill, setTools } from '../src/model.ts'
+import { changeSkill, changeVersion, decode, editJson, editSkill, encode, json, newManifest, newSkill, readSkill, schemaUrl, setTools, toolFile } from '../src/model.ts'
+import { manifestIssues } from '../src/manifestValidation.ts'
+
+test('connector references round-trip without a synthesized endpoint or auth', () => {
+  const reference = { id: 'source-a', displayName: 'Existing source' }
+  const manifest = { ...newManifest('Reference'), agentConnectors: [reference] }
+  const project = importPlugin({ 'manifest.json': encode(json(manifest)) })
+  assert.deepEqual(manifestIssues(project.manifest), [])
+  assert.equal(toolFile(reference), undefined)
+  assert.throws(() => setTools(project, 0, '{}'), /remote MCP server/)
+  const edited = editJson({ ...project, page: { kind: 'server', index: 0 } }, json({ ...reference, displayName: 'Updated' }))
+  const exported = JSON.parse(decode(packageFiles(edited)['manifest.json']))
+  assert.deepEqual(exported.agentConnectors, [{ ...reference, displayName: 'Updated' }])
+  const broken = editJson({ ...project, page: { kind: 'server', index: 0 } }, json({ ...reference, toolSource: { remoteMcpServer: {} } }))
+  assert.match(broken.draft?.error ?? '', /Connector 1.*mcpServerUrl.*text/)
+})
+
+test('preview conversion excludes only packageName and validates against the selected Microsoft schema', () => {
+  const manifest = { ...newManifest('Preview'), manifestVersion: 'devPreview', $schema: schemaUrl('devPreview'),
+    packageName: 'com.example.preview', agentConnectors: [{ id: 'lookup', displayName: 'Lookup' }] }
+  const project = importPlugin({ 'manifest.json': encode(json(manifest)) })
+  assert.deepEqual(manifestIssues(project.manifest), [])
+  assert.match(manifestIssues({ ...project.manifest, manifestVersion: '1.29' })[0].text, /packageName.*1\.29/)
+  const stable = changeVersion(project, '1.29')
+  assert.deepEqual(manifestIssues(stable.manifest), [])
+  assert.equal('packageName' in stable.manifest, false)
+  assert.deepEqual(changeVersion(stable, 'devPreview').manifest, project.manifest)
+  const extra = manifestIssues({ ...stable.manifest, unsupportedOption: true })
+  assert.match(extra[0].text, /unsupportedOption.*Code/)
+  const remote = { ...manifest.agentConnectors[0], toolSource: { remoteMcpServer: { mcpServerUrl: 'https://example.org/mcp' } } }
+  const required = manifestIssues({ ...stable.manifest, manifestVersion: '1.28', agentConnectors: [remote] })
+  assert.match(required[0].text, /mcpToolDescription/)
+  assert.deepEqual(required[0].page, { kind: 'server', index: 0 })
+})
 
 test('keep frontmatter metadata, YAML delimiters in the body and companion files when renaming', () => {
   const raw = '---\r\nname: before\r\ndescription: |\r\n  Use when needed\r\nmetadata:\r\n  owner: studio\r\n---\r\n## Test\r\n---\r\nBody'
@@ -56,7 +89,7 @@ test('convert supported open-plugin components without bundling headers, command
   const icons = { 'color.png': new Uint8Array([1]), 'outline.png': new Uint8Array([2]) }
   const project = convertPlugin(source, icons)
   assert.equal(project.skills.length, 1)
-  assert.equal(project.manifest.agentConnectors?.[0].toolSource.remoteMcpServer.mcpServerUrl, 'https://example.org/mcp')
+  assert.equal(project.manifest.agentConnectors?.[0].toolSource?.remoteMcpServer?.mcpServerUrl, 'https://example.org/mcp')
   assert.deepEqual(Object.keys(packageFiles(project)).sort(), ['color.png', 'manifest.json', 'outline.png', 'skills/writing/SKILL.md'])
   assert.doesNotMatch(json(project.manifest), /private-header/)
   assert.throws(() => convertPlugin({ ...source, '.mcp.json': encode('{"mcpServers":{"local":{"command":"example"}}}') }, icons), /HTTPS/)

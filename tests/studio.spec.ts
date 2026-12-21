@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
@@ -102,6 +102,38 @@ test('MCP authentication, tool flags, metadata, invalid JSON recovery and export
   const server = manifest.agentConnectors.at(-1).toolSource.remoteMcpServer
   expect(server.authorization).toEqual({ type: 'OAuthPluginVault', referenceId: 'registration-id' })
   expect(JSON.parse(strFromU8(files[server.mcpToolDescription.file.slice(2)])).tools[0].annotations.readOnlyHint).toBe(true)
+})
+
+test('edit a connector reference, preserve preview ZIPs and explicitly convert to 1.29', async ({ page }) => {
+  const zip = await getZip(page)
+  const files = unzipSync(zip.buffer)
+  const manifest = JSON.parse(strFromU8(files['manifest.json']))
+  const reference = { id: 'existing-source', displayName: 'Existing source' }
+  manifest.agentConnectors.unshift(reference)
+  manifest.manifestVersion = 'devPreview'
+  manifest.$schema = 'https://developer.microsoft.com/json-schemas/teams/vDevPreview/MicrosoftTeams.schema.json'
+  manifest.packageName = 'com.example.productivity'
+  files['manifest.json'] = strToU8(JSON.stringify(manifest))
+  await page.getByLabel('Import files').setInputFiles({ ...zip, buffer: Buffer.from(zipSync(files)) })
+  await button(page, 'Existing source').click()
+  await expect(page.getByLabel('Connector source')).toHaveValue('reference')
+  await expect(page.getByLabel('MCP server URL')).toHaveCount(0)
+  await page.getByLabel('Display name').fill('Updated source')
+  await button(page, 'Code').click()
+  await expect(field(page, 'JSON')).not.toContainText('toolSource')
+  const original = JSON.parse(strFromU8(unzipSync((await getZip(page)).buffer)['manifest.json']))
+  expect(original).toEqual({ ...manifest, agentConnectors: [{ ...reference, displayName: 'Updated source' }, ...manifest.agentConnectors.slice(1)] })
+  await button(page, 'Plugin settings').click()
+  await page.getByLabel('Manifest version').selectOption('1.29')
+  const converted = JSON.parse(strFromU8(unzipSync((await getZip(page)).buffer)['manifest.json']))
+  expect(converted.manifestVersion).toBe('1.29')
+  expect(converted.$schema).toContain('/v1.29/')
+  expect(converted).not.toHaveProperty('packageName')
+  expect(converted.agentConnectors).toEqual(original.agentConnectors)
+  await button(page, 'Code').click()
+  await replaceEditor(page, 'JSON', JSON.stringify({ ...converted, packageName: 'not.allowed' }))
+  await button(page, 'Download ZIP').click()
+  await expect(page.getByRole('dialog')).toContainText('packageName')
 })
 
 test('drop into an open plugin and import into a fresh one', async ({ page }) => {

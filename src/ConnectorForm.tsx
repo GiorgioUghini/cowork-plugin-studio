@@ -1,7 +1,7 @@
 import { Braces, FileJson, List, Plus, Trash2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Editor } from './Editor'
-import type { Connector } from './model'
+import type { Connector, RemoteServer } from './model'
 import './connector.css'
 
 type Props = {
@@ -12,8 +12,6 @@ type Props = {
   manifestVersion: string
 }
 
-type Server = Connector['toolSource']['remoteMcpServer']
-
 const authModes = [
   { type: '', label: 'Automatic (DCR)', hint: 'Cowork registers an OAuth client.' },
   { type: 'None', label: 'None', hint: 'Connect without signing in.' },
@@ -22,15 +20,26 @@ const authModes = [
 
 export function ConnectorForm({ connector, onChange, tools, onToolsChange, manifestVersion }: Props) {
   const group = useId()
-  const server = connector.toolSource?.remoteMcpServer ?? { mcpServerUrl: '' }
-  const auth = server.authorization
-  const file = server.mcpToolDescription?.file
+  const server = connector.toolSource?.remoteMcpServer
+  const auth = server?.authorization
+  const file = server?.mcpToolDescription?.file
 
-  function changeServer(remoteMcpServer: Server) {
+  function changeServer(remoteMcpServer: RemoteServer) {
     onChange({ ...connector, toolSource: { ...connector.toolSource, remoteMcpServer } })
   }
 
+  function changeSource(source: string) {
+    if (source === 'remote') return changeServer({ mcpServerUrl: '' })
+    if (server && (server.mcpServerUrl || auth || file) && !window.confirm(
+      'Switch to a connector reference? This removes the server configuration and any unshared tool description file.'
+    )) return
+    const next = { ...connector }
+    delete next.toolSource
+    onChange(next)
+  }
+
   function changeAuth(type: string) {
+    if (!server) return
     const next = { ...server }
     if (!type) {
       delete next.authorization
@@ -44,6 +53,18 @@ export function ConnectorForm({ connector, onChange, tools, onToolsChange, manif
 
   return (
     <div className="fields connector-form">
+      {connector.toolSource && !server ? (
+        <p className="hint">This tool source is preserved in the package. Use Code to edit its configuration.</p>
+      ) : (
+        <label className="field">
+          <span>Connector source</span>
+          <select aria-label="Connector source" value={server ? 'remote' : 'reference'} onChange={e => changeSource(e.target.value)}>
+            <option value="remote">Remote MCP server</option>
+            <option value="reference">Existing connector</option>
+          </select>
+          {!server && <small className="hint">This package references a connector by ID. The endpoint and authentication are configured outside the plugin.</small>}
+        </label>
+      )}
       <div className="pair">
         <label className="field">
           <span>Display name</span>
@@ -58,9 +79,10 @@ export function ConnectorForm({ connector, onChange, tools, onToolsChange, manif
       </div>
       <label className="field">
         <span>Description</span>
-        <textarea rows={2} value={connector.description ?? ''} placeholder="What can Cowork do with this server?"
+        <textarea rows={2} value={connector.description ?? ''} placeholder="What can Cowork do with this connector?"
           onChange={e => onChange({ ...connector, description: e.target.value || undefined })} />
       </label>
+      {server && <>
       <label className="field">
         <span>MCP server URL</span>
         <input className="connector-code" type="url" required spellCheck={false} value={server.mcpServerUrl ?? ''}
@@ -96,6 +118,7 @@ export function ConnectorForm({ connector, onChange, tools, onToolsChange, manif
         </label>
       )}
       <ToolDescriptions key={file} file={file} tools={tools} onToolsChange={onToolsChange} manifestVersion={manifestVersion} />
+      </>}
     </div>
   )
 }

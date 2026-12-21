@@ -1,22 +1,23 @@
 import { isMap, parseDocument, stringify } from 'yaml'
 import { z } from 'zod'
 import { checkCompanions, type Files } from './archive.ts'
+import { manifestIssues } from './manifestValidation.ts'
 
 const text = z.string()
+const remoteSchema = z.looseObject({
+  mcpServerUrl: text,
+  authorization: z.looseObject({ type: text, referenceId: text.optional() }).optional(),
+  mcpToolDescription: z.looseObject({ file: text }).optional(),
+})
 const serverSchema = z.looseObject({
   id: text,
   displayName: text,
   description: text.optional(),
-  toolSource: z.looseObject({
-    remoteMcpServer: z.looseObject({
-      mcpServerUrl: text,
-      authorization: z.looseObject({ type: text, referenceId: text.optional() }).optional(),
-      mcpToolDescription: z.looseObject({ file: text }).optional(),
-    }),
-  }),
+  toolSource: z.looseObject({ remoteMcpServer: remoteSchema.optional() }).optional(),
 })
 const manifestSchema = z.looseObject({
   manifestVersion: text,
+  packageName: text.optional(),
   version: text,
   id: text,
   name: z.looseObject({ short: text, full: text.optional() }),
@@ -24,13 +25,14 @@ const manifestSchema = z.looseObject({
   developer: z.looseObject({ name: text, websiteUrl: text, termsOfUseUrl: text, privacyUrl: text }),
   icons: z.looseObject({ color: text, outline: text }),
   accentColor: text,
-  agentSkills: z.array(z.object({ folder: text })).optional(),
+  agentSkills: z.array(z.looseObject({ folder: text })).optional(),
   agentConnectors: z.array(serverSchema).optional(),
   permissions: z.array(text).optional(),
   validDomains: z.array(text).optional(),
 })
 
 export type Connector = z.infer<typeof serverSchema>
+export type RemoteServer = z.infer<typeof remoteSchema>
 export type Manifest = z.infer<typeof manifestSchema>
 export type Page = { kind: 'settings' } | { kind: 'skill' | 'server'; index: number }
 export type Skill = { raw: string; files: Files; folder: string }
@@ -40,6 +42,7 @@ export type Project = {
   skills: Skill[]
   files: Files
   page: Page
+  previewPackageName?: string
   draft?: { text: string; error?: string }
 }
 
@@ -48,19 +51,35 @@ export const decode = (value: Uint8Array) => new TextDecoder('utf-8', { fatal: t
 export const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
 export const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 export const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 64).replace(/^-|-$/g, '')
-export const schemaUrl = (version: string) => `https://developer.microsoft.com/json-schemas/teams/v${version}/MicrosoftTeams.schema.json`
+export const schemaUrl = (version: string) => `https://developer.microsoft.com/json-schemas/teams/v${version === 'devPreview' ? 'DevPreview' : version}/MicrosoftTeams.schema.json`
 export const pathOf = (file: string) => file.replace(/^\.\//, '')
-export const toolFile = (server: Connector) => server.toolSource.remoteMcpServer.mcpToolDescription?.file
+export const toolFile = (server: Connector) => server.toolSource?.remoteMcpServer?.mcpToolDescription?.file
 export const validName = (name: string) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64
 
-function parse<T>(schema: z.ZodType<T>, source: string): T {
-  const result = schema.safeParse(JSON.parse(source))
+export function parse<T>(schema: z.ZodType<T>, source: string, label: string): T {
+  let value: unknown
+  try { value = JSON.parse(source) }
+  catch (error) { throw new Error(`Check the JSON in ${label}: ${message(error)}`) }
+  const result = schema.safeParse(value)
   if (result.success) return result.data
   const issue = result.error.issues[0]
-  throw new Error(`${issue.path.join('.') || 'JSON'}: ${issue.message}`)
+  const path = issue.path.join('.').replace(/^agentConnectors\.(\d+)\./, (_, index) => `Connector ${Number(index) + 1} → `)
+  const expected = issue.code === 'invalid_type' ? issue.expected : undefined
+  const hint = expected === 'string' ? 'enter a text value' : expected ? `provide a JSON ${expected}` : 'check the field format'
+  throw new Error(`${label}: ${path ? `for ${path}, ` : ''}${hint}.`)
 }
 
-export const parseManifest = (raw: string) => parse(manifestSchema, raw)
+export const parseManifest = (raw: string) => parse(manifestSchema, raw, 'manifest.json')
+
+export function changeVersion(project: Project, version: string): Project {
+  const manifest = { ...project.manifest, manifestVersion: version, $schema: schemaUrl(version) }
+  // Keep preview-only metadata in the local draft, not in stable ZIPs.
+  const previewPackageName = project.manifest.manifestVersion === 'devPreview'
+    ? project.manifest.packageName : project.previewPackageName
+  if (version === 'devPreview' && previewPackageName !== undefined) manifest.packageName = previewPackageName
+  if (version !== 'devPreview') delete manifest.packageName
+  return { ...project, manifest, previewPackageName }
+}
 
 export function newManifest(name: string): Manifest {
   return {
@@ -121,7 +140,12 @@ export function changeSkill(skill: Skill, raw: string): Skill {
 }
 
 export function withSkills(project: Project, skills: Skill[]): Project {
-  const agentSkills = skills.length ? skills.map(s => ({ folder: `./${s.folder}` })) : undefined
+  const refs = project.manifest.agentSkills ?? []
+  const agentSkills = skills.length ? skills.map((s, i) => {
+    const ref = refs.length === skills.length ? refs[i] : refs.find(item => pathOf(item.folder) === s.folder)
+    if (ref && pathOf(ref.folder) === s.folder) return ref
+    return { ...ref, folder: `./${s.folder}` }
+  }) : undefined
   return { ...project, skills, manifest: { ...project.manifest, agentSkills } }
 }
 
@@ -134,7 +158,7 @@ export function editJson(project: Project, source: string): Project {
   const draft = { text: source }
   try {
     if (page.kind === 'server') {
-      const server = parse(serverSchema, source)
+      const server = parse(serverSchema, source, `Connector ${page.index + 1}`)
       const servers = (manifest.agentConnectors ?? []).with(page.index, server)
       return { ...withServers(project, servers), draft }
     }
@@ -152,7 +176,8 @@ export function editJson(project: Project, source: string): Project {
 export function setTools(project: Project, index: number, value?: string): Project {
   const servers = [...(project.manifest.agentConnectors ?? [])]
   const connector = servers[index]
-  const remote = connector.toolSource.remoteMcpServer
+  const remote = connector.toolSource?.remoteMcpServer
+  if (!remote) throw new Error('Tool descriptions require a remote MCP server.')
   const files = { ...project.files }
   let file = toolFile(connector)
   if (!file) {
@@ -182,20 +207,19 @@ function isUrl(input: string, https = true) {
   return (protocol === 'https:' || !https && protocol === 'http:') && !username && !password
 }
 
-export type Issue = { page: Page; text: string }
+export type Issue = { page: Page; text: string; code?: boolean }
 export function issues(project: Project): Issue[] {
   const { manifest: m, skills, files, draft } = project
   const servers = m.agentConnectors ?? []
   const result: Issue[] = []
   const problem = (text: string, page: Page = { kind: 'settings' }) => result.push({ page, text })
   if (draft?.error) problem(draft.error, project.page)
-  if (!skills.length && !servers.length) problem('Add at least one skill or MCP server.')
-  if (!['1.28', '1.29'].includes(m.manifestVersion)) problem('Choose Microsoft 365 manifest version 1.28 or 1.29.')
-  if (skills.length > 20 || servers.length > 10) problem('Use up to 20 skills and 10 MCP servers.')
+  if (!skills.length && !servers.length) problem('Add at least one skill or connector.')
+  if (skills.length > 20 || servers.length > 10) problem('Use up to 20 skills and 10 connectors.')
   if (!m.name.short.trim() || m.name.short.length > 30 || (m.name.full?.length ?? 0) > 100) problem('Set a plugin name (1–30 characters) and an optional full name (up to 100).')
   if (!m.description.short.trim() || m.description.short.length > 80 || !m.description.full.trim() || m.description.full.length > 4000) problem('Provide short and full plugin descriptions (up to 80 and 4,000 characters).')
   if (!/^\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/.test(m.version)) problem('Use a semantic plugin version, such as 1.0.0.')
-  if (!z.uuid().safeParse(m.id).success) problem('Enter a valid plugin UUID.')
+  if (!z.guid().safeParse(m.id).success) problem('Enter a valid plugin GUID.')
   if (!/^#[a-f0-9]{6}$/i.test(m.accentColor)) problem('Use a six-digit hex accent color.')
   if (m.permissions?.some(permission => !['identity', 'messageTeamMembers'].includes(permission))) problem('Unknown Microsoft 365 permission.')
   if ((m.validDomains?.length ?? 0) > 100) problem('Include up to 100 valid domains.')
@@ -224,10 +248,17 @@ export function issues(project: Project): Issue[] {
   const ids = new Set<string>()
   servers.forEach((server, index) => {
     const page = { kind: 'server', index } as const
-    const { authorization: auth, mcpServerUrl, mcpToolDescription } = server.toolSource.remoteMcpServer
-    if (!server.id.trim() || server.id.length > 64 || ids.has(server.id)) problem('Each server needs a unique ID (1–64 characters).', page)
+    if (!server.id.trim() || server.id.length > 64 || ids.has(server.id)) problem('Each connector needs a unique ID (1–64 characters).', page)
     ids.add(server.id)
-    if (!server.displayName.trim() || server.displayName.length > 128 || (server.description?.length ?? 0) > 4000) problem('Set a server display name (1–128 characters) and limit the description to 4,000 characters.', page)
+    if (!server.displayName.trim() || server.displayName.length > 128 || (server.description?.length ?? 0) > 4000) problem('Set a connector display name (1–128 characters) and limit the description to 4,000 characters.', page)
+    if (!server.toolSource) return
+    if (Object.keys(server.toolSource).length !== 1) {
+      result.push({ page, code: true, text: `${server.displayName}: choose one tool source or remove toolSource to reference an existing connector.` })
+      return
+    }
+    const remote = server.toolSource.remoteMcpServer
+    if (!remote) return
+    const { authorization: auth, mcpServerUrl, mcpToolDescription } = remote
     if (!isUrl(mcpServerUrl)) problem(`${server.displayName}: enter a valid HTTPS endpoint.`, page)
     if (auth && !(auth.type === 'None' && auth.referenceId === undefined || auth.type === 'OAuthPluginVault' && auth.referenceId?.trim() && auth.referenceId.length <= 128))
       problem(`${server.displayName}: use automatic registration, no auth, or OAuth with a reference ID.`, page)
@@ -242,7 +273,7 @@ export function issues(project: Project): Issue[] {
       } catch (error) { problem(`${path}: ${message(error)}`, page) }
     }
   })
-  return result
+  return result.length ? result : manifestIssues(m)
 }
 
 function decodePngSize(png: Uint8Array, offset: number) {

@@ -80,7 +80,7 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
   const rawError = draft?.error || parsed?.error
   const raw = code || !!rawError
   const toolPath = server && toolFile(server)
-  const name = skill ? skillTitle(skill) : server ? server.displayName || 'Untitled server' : 'Plugin settings'
+  const name = skill ? skillTitle(skill) : server ? server.displayName || 'Untitled connector' : 'Plugin settings'
   const pageKey = project.key + page.kind + (page.kind === 'settings' ? '' : page.index)
   const otherPlugins = saved.filter(s => s.key !== project.key)
   const report = (text: string) => setNotice({ text, error: true })
@@ -148,8 +148,10 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
     report('Fix the JSON error or discard the invalid edit first.')
     return false
   }
-  function navigate(target: Page) {
-    if (canLeave()) resetView({ ...project, page: target, draft: undefined })
+  function navigate(target: Page, openCode = false) {
+    if (!canLeave()) return
+    resetView({ ...project, page: target, draft: undefined })
+    if (openCode) setCode(true)
   }
   async function switchTo(key: string) {
     if (key === project.key) return show()
@@ -167,7 +169,7 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
       if (skills.length >= 20) return report('A plugin can contain up to 20 skills.')
       resetView(addSkills(clean, [newSkill('new-skill')]))
     } else {
-      if (servers.length >= 10) return report('A plugin can contain up to 10 MCP servers.')
+      if (servers.length >= 10) return report('A plugin can contain up to 10 connectors.')
       let id = 'new-server'
       for (let i = 2; servers.some(s => s.id === id); i++) id = `new-server-${i}`
       resetView(withServers({ ...clean, page: { kind, index: servers.length } }, [
@@ -296,7 +298,7 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
         <span className="divider" />
         <div className="crumbs">
           {skill ? <Sparkles size={16} className="purple" /> : server ? <Server size={16} className="teal" /> : <FileJson size={16} className="purple" />}
-          <span>{skill ? 'Skills' : server ? 'MCP servers' : 'Plugin settings'}</span>
+          <span>{skill ? 'Skills' : server ? 'Connectors' : 'Plugin settings'}</span>
           <ChevronRight size={14} />
           <strong>{page.kind === 'settings' ? 'manifest.json' : name}</strong>
           {skill && raw && <><ChevronRight size={14} /><span>SKILL.md</span></>}
@@ -316,7 +318,7 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
             <button onClick={() => show('files')}><FileArchive size={15} />Package files</button>
             <button onClick={() => show('problems')}><CircleCheck size={15} />Check package</button>
             <button className="danger" onClick={() => { setDeleting(page.kind === 'settings' ? summary(project) : undefined); show('remove') }}>
-              <Trash2 size={15} />Remove {skill ? 'skill' : server ? 'server' : 'plugin'}
+              <Trash2 size={15} />Remove {skill ? 'skill' : server ? 'connector' : 'plugin'}
             </button>
           </div>}
         </div>
@@ -331,7 +333,10 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
           onChange={source => skill ? updateSkill(source) : setProject(editJson(project, source))} /> :
           skill && parsed?.data ? <SkillForm data={parsed.data} skill={skill} onChange={updateSkill} onFiles={() => show('attachments')} onCursor={onCursor} /> :
           server && page.kind === 'server' ? <ConnectorForm connector={server} manifestVersion={manifest.manifestVersion}
-            onChange={next => setProject(withServers(project, servers.with(page.index, next)))}
+            onChange={next => {
+              const updated = toolPath && !next.toolSource ? setTools(project, page.index, undefined) : project
+              setProject(withServers(updated, servers.with(page.index, next)))
+            }}
             tools={toolPath === undefined ? undefined : Object.hasOwn(project.files, pathOf(toolPath)) ? new TextDecoder().decode(project.files[pathOf(toolPath)]) : ''}
             onToolsChange={value => {
               try { setProject(setTools(project, page.index, value)) } catch (error) { report(message(error)) }
@@ -390,10 +395,10 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
           <File size={15} /><code>{path}</code><span className="spacer" /><small>{(data.length / 1024).toFixed(1)} KB</small><ArrowDownToLine size={14} />
         </button>))}
       {dialog === 'problems' && <>
-        {errors.length ? errors.map((item, index) => <button className="file-row" key={index} onClick={() => navigate(item.page)}>
+        {errors.length ? errors.map((item, index) => <button className="file-row" key={index} onClick={() => navigate(item.page, item.code)}>
           <AlertCircle className="warning" size={16} />{item.text}<span className="spacer" /><ChevronRight size={15} />
         </button>) : <p className="line"><CircleCheck size={18} className="teal" />No local issues found.</p>}
-        <p className="hint">Local checks cover required fields and package structure. Review developer details and validate with Microsoft before publishing.</p>
+        <p className="hint">Studio checks the package and Microsoft’s bundled manifest schema locally. Tenant permissions and server availability aren’t tested.</p>
       </>}
       {dialog === 'attachments' && skill && page.kind === 'skill' && <Attachments skill={skill}
         onChange={next => setProject(withSkills(project, skills.with(page.index, next)))} />}
