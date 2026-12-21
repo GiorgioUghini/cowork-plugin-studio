@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Check, CircleHelp, ImageUp, Maximize2, Minimize2, Paperclip, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { Check, CircleHelp, FlaskConical, ImageUp, Maximize2, Minimize2, Paperclip, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { Editor } from './Editor'
+import { Capabilities } from './Capabilities'
+import { updateManifest } from './cowork'
 import { checkCompanions } from './archive'
 import { changeVersion, editSkill, message, pathOf, safePath, validName, type Manifest, type Project, type Skill, type readSkill } from './model'
 import { versions } from './manifestValidation'
@@ -103,9 +105,9 @@ const tabs = ['General', 'Developer', 'Capabilities'] as const
 export function Settings({ project, onChange, report }: {
   project: Project; onChange: (project: Project) => void; report: Report
 }) {
-  const [tab, setTab] = useState<typeof tabs[number]>('General')
+  const tab = project.page.kind === 'settings' ? project.page.tab ?? 'General' : 'General'
   const { manifest: m } = project
-  const update = (patch: Partial<Manifest>) => onChange({ ...project, manifest: { ...m, ...patch } })
+  const update = (patch: Partial<Manifest>) => onChange(updateManifest(project, { ...m, ...patch }))
   async function upload(type: 'color' | 'outline', file: File) {
     try {
       const path = pathOf(m.icons[type])
@@ -116,7 +118,9 @@ export function Settings({ project, onChange, report }: {
   }
   return <section className="settings fields">
     <div className="tab-row">
-      {tabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+      {tabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => onChange({ ...project, page: { kind: 'settings', tab: t } })}>
+        {t}{t === 'Capabilities' && <FlaskConical size={13} className="purple" aria-hidden="true" />}
+      </button>)}
     </div>
     {tab === 'General' && <>
       <div className="pair">
@@ -182,6 +186,8 @@ export function Settings({ project, onChange, report }: {
         </label>)}
     </>}
     {tab === 'Capabilities' && <>
+      <Capabilities project={project} onChange={onChange} report={report} />
+      <h3>App permissions</h3>
       <p className="hint">Skills and connectors are registered automatically. Only request additional Microsoft 365 app permissions your plugin needs.</p>
       {([['identity', 'Read user identity'], ['messageTeamMembers', 'Message team members']] as const).map(([key, label]) => {
         const permissions = m.permissions ?? []

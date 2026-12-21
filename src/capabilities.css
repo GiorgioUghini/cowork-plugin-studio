@@ -1,0 +1,43 @@
+.experimental {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #c4b2ff;
+  background: #ab8eff14;
+  border-radius: 5px;
+  font: 550 11px/1.5 var(--sans);
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+.cowork-intro { display: flex; align-items: center; gap: 10px; }
+.tab-row button { display: inline-flex; align-items: center; gap: 5px; }
+.settings h3 + p.hint { margin-top: -14px; }
+.cowork-filter { position: relative; }
+.cowork-filter svg { position: absolute; top: 14px; left: 14px; color: var(--muted); }
+.cowork-filter input[type="search"] { padding-left: 39px; }
+.cowork-section { display: grid; gap: 10px; min-width: 0; }
+.settings h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.cowork-section .counter { padding-inline: 6px; text-align: center; }
+.cowork-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 9px;
+}
+.cowork-option { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; }
+.cowork-option:has(.capability-input) { align-self: start; }
+.cowork-option .check-row:only-child { height: 100%; }
+.cowork-option:has(:checked) { border-color: #81583f; background: #ff94570a; }
+.cowork-option .check-row { padding: 12px; border: none; background: none; align-items: flex-start; gap: 10px; }
+.cowork-option .check-row:has(:focus-visible) { outline: 2px solid var(--accent); }
+.cowork-option .check-row:has(:disabled) { cursor: default; opacity: .65; }
+.cowork-option .check-row svg { margin-top: 2px; }
+.cowork-option .check-row code { display: block; font-size: 12px; color: var(--text); }
+.cowork-option code, .agent-source code { overflow-wrap: anywhere; }
+.cowork-option small { display: block; margin-top: 3px; line-height: 1.45; }
+.capability-input { padding: 0 12px 12px; font-size: 12px; }
+.capability-input .upload { margin: 6px 0; }
+.agent-source { display: grid; grid-template-rows: auto minmax(0, 1fr); height: clamp(300px, 50vh, 580px); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.agent-source code { padding: 10px 15px; color: var(--muted); font-size: 12px; background: var(--surface); }
+@media (max-width: 590px) {
+  .cowork-intro { align-items: flex-start; flex-direction: column; gap: 6px; }
+}

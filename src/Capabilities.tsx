@@ -1,0 +1,149 @@
+import { useState, type ReactNode } from 'react'
+import { Braces, Check, FlaskConical, List, Paperclip, Search, X } from 'lucide-react'
+import {
+  agentIssues, capabilities, checkKnowledgeFile, knowledgeExtensions, knowledgePath, matchesPreset,
+  presets, readAgent, setCapabilities, type Capability,
+} from './cowork'
+import { encode, message, withServers, type Project } from './model'
+import { Editor } from './Editor'
+import './capabilities.css'
+
+const experimentalHint = 'These options are expected to work in Cowork, but may break or be removed at any time.'
+
+export function Experimental() {
+  return <span className="experimental" title={experimentalHint}><FlaskConical size={13} />Experimental</span>
+}
+
+function Option({ id, label, hint, checked, disabled, onToggle, children }: {
+  id: string; label: string; hint?: string; checked: boolean; disabled?: boolean
+  onToggle: () => void; children?: ReactNode
+}) {
+  return <div className="cowork-option">
+    <label className="check-row">
+      <input type="checkbox" aria-label={id} checked={checked} disabled={disabled} onChange={onToggle} />
+      <Check size={16} />
+      <span><code>{id}</code><small>{label}</small>{hint && <small>{hint}</small>}</span>
+    </label>
+    {checked && !disabled && children}
+  </div>
+}
+
+type Props = { project: Project; onChange: (project: Project) => void; report: (text: string) => void }
+
+export function Capabilities({ project, onChange, report }: Props) {
+  const [query, setQuery] = useState('')
+  const [source, setSource] = useState(false)
+  const state = readAgent(project)
+  const selected = state.agent?.capabilities ?? []
+  const connectors = project.manifest.agentConnectors ?? []
+  const problem = state.error ?? agentIssues(project, state)[0]?.text
+  const older = state.agent && state.agent.version !== 'v1.9'
+  const matches = (item: readonly string[]) => item.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  const visibleCapabilities = capabilities.filter(matches)
+  const visibleConnectors = presets.filter(matches)
+
+  function toggle(name: string, current?: Capability) {
+    if (current) {
+      if (name === 'EmbeddedKnowledge' && current.files?.length &&
+        !window.confirm('Remove embedded knowledge and its attached documents from this plugin?')) return
+      onChange(setCapabilities(project, selected.filter(c => c.name !== name)))
+    } else {
+      const item = name === 'EmbeddedKnowledge' ? { name, files: [] } : name === 'ScenarioModels' ? { name, models: [] } : { name }
+      onChange(setCapabilities(project, [...selected, item]))
+    }
+  }
+
+  function replace(item: Capability, files = project.files) {
+    onChange(setCapabilities({ ...project, files }, selected.map(c => c.name === item.name ? item : c)))
+  }
+
+  async function attach(item: Capability, input: File[]) {
+    const refs = [...(item.files ?? [])]
+    const files = { ...project.files }
+    try {
+      if (refs.length + input.length > 10) throw new Error('Attach no more than 10 knowledge files.')
+      for (const document of input) {
+        const error = checkKnowledgeFile(document.name, document.size)
+        if (error) throw new Error(error)
+        const file = `knowledge/${document.name}`
+        const key = knowledgePath(state.path, file)
+        if (Object.keys(files).some(name => name.toLowerCase() === key.toLowerCase())) throw new Error(`${file} already exists.`)
+        files[key] = new Uint8Array(await document.arrayBuffer())
+        refs.push({ file })
+      }
+      replace({ ...item, files: refs }, files)
+    } catch (error) { report(message(error)) }
+  }
+
+  return <>
+    <div className="cowork-intro">
+      <Experimental /><p className="hint">{experimentalHint}</p>
+    </div>
+    <div className="cowork-filter field">
+      <Search size={16} />
+      <input type="search" aria-label="Filter capabilities and connectors" placeholder="Find a capability or connector…" value={query} onChange={e => setQuery(e.target.value)} />
+    </div>
+    {(visibleCapabilities.length > 0 || source) && <section className="cowork-section">
+      <div className="line">
+        <h3>Agent capabilities</h3>
+        <span className="counter">{selected.length}</span><span className="spacer" />
+        {state.path && <button className="text-btn" onClick={() => setSource(!source)}>
+          {source ? <><List size={15} />Options</> : <><Braces size={15} />Agent JSON</>}
+        </button>}
+      </div>
+      <p className="hint">Choose what the declarative agent can use. Your tenant’s licenses and permissions still apply.</p>
+      {problem && <p role="alert" className="warning hint">{problem}</p>}
+      {older && <p className="hint">This agent uses {state.agent?.version}. Options require v1.9. Review the file in Agent JSON before upgrading.</p>}
+      {source && state.path ? <div className="agent-source">
+        <code>{state.path}</code>
+        <Editor label="Agent JSON" mode="json" value={state.source} onChange={text => onChange({
+          ...project, generatedAgent: undefined, files: { ...project.files, [state.path]: encode(text) },
+        })} />
+      </div> : <div className="cowork-options">
+        {visibleCapabilities.map(([name, description]) => {
+          const current = selected.find(c => c.name === name)
+          return <Option key={name} id={name} label={description} checked={!!current}
+            disabled={!!state.error || older} onToggle={() => toggle(name, current)}>
+            {current && name === 'ScenarioModels' && <label className="field capability-input">
+              <span>Model IDs</span>
+              <textarea aria-label="Scenario model IDs" placeholder="One model ID per line" rows={2}
+                defaultValue={current.models?.map(model => model.id).join('\n')}
+                onChange={e => replace({ ...current, models: e.target.value.split('\n').map(id => id.trim()).filter(Boolean).map(id => ({ id })) })} />
+            </label>}
+            {current && name === 'EmbeddedKnowledge' && <div className="capability-input">
+              {typeof current.embedded_resource_snapshot_id === 'string' ? <small>Using a snapshot. Edit it in Agent JSON.</small> : <>
+                {current.files?.map(({ file }, i) => <div className="line" key={file}>
+                  <code>{file}</code><span className="spacer" />
+                  <button className="icon-btn" aria-label={`Remove ${file}`} onClick={() => replace({ ...current, files: current.files?.toSpliced(i, 1) })}><X size={14} /></button>
+                </div>)}
+                <label className="upload btn"><Paperclip size={14} />Attach knowledge
+                  <input type="file" multiple accept={knowledgeExtensions} aria-label="Attach knowledge" onChange={e => {
+                    if (e.target.files?.length) void attach(current, Array.from(e.target.files))
+                    e.target.value = ''
+                  }} />
+                </label>
+                <small>Up to 10 documents, 1 MB each. Included in the ZIP.</small>
+              </>}
+            </div>}
+          </Option>
+        })}
+      </div>}
+    </section>}
+    {!!visibleConnectors.length && <section className="cowork-section">
+      <div className="line"><h3>Built-in connectors</h3><span className="counter">{connectors.length} / 10</span><Experimental /></div>
+      <p className="hint">These IDs enable MCP tools or native Dataverse tools. The 10-connector limit includes custom servers. Manage configured servers in the explorer.</p>
+      <div className="cowork-options">
+        {visibleConnectors.map(([id, displayName, detail]) => {
+          const existing = connectors.find(c => matchesPreset(c, id))
+          const configured = !!existing?.toolSource
+          return <Option key={id} id={id} label={displayName} hint={configured ? 'Configured in Connectors' : detail}
+            checked={!!existing} disabled={configured || (!existing && connectors.length >= 10)}
+            onToggle={() => onChange(withServers(project, existing
+              ? connectors.filter(c => c !== existing)
+              : [...connectors, { id, displayName }]))} />
+        })}
+      </div>
+    </section>}
+    {!visibleCapabilities.length && !visibleConnectors.length && <p className="hint">No capabilities or connectors match this filter.</p>}
+  </>
+}

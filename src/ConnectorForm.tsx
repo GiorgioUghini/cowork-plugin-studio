@@ -1,11 +1,14 @@
 import { Braces, FileJson, List, Plus, Trash2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Editor } from './Editor'
+import { Experimental } from './Capabilities'
+import { matchesPreset, presets } from './cowork'
 import type { Connector, RemoteServer } from './model'
 import './connector.css'
 
 type Props = {
   connector: Connector
+  connectors: Connector[]
   onChange: (connector: Connector) => void
   tools: string | undefined
   onToolsChange: (text: string | undefined) => void
@@ -18,7 +21,7 @@ const authModes = [
   { type: 'OAuthPluginVault', label: 'OAuth vault', hint: 'Use a registered OAuth client.' },
 ]
 
-export function ConnectorForm({ connector, onChange, tools, onToolsChange, manifestVersion }: Props) {
+export function ConnectorForm({ connector, connectors, onChange, tools, onToolsChange, manifestVersion }: Props) {
   const group = useId()
   const server = connector.toolSource?.remoteMcpServer
   const auth = server?.authorization
@@ -65,6 +68,18 @@ export function ConnectorForm({ connector, onChange, tools, onToolsChange, manif
           {!server && <small className="hint">This package references a connector by ID. The endpoint and authentication are configured outside the plugin.</small>}
         </label>
       )}
+      {!connector.toolSource && <label className="field">
+        <span>Cowork preset <Experimental /></span>
+        <select aria-label="Cowork preset" value={presets.some(([id]) => id === connector.id) ? connector.id : ''} onChange={e => {
+          const preset = presets.find(([id]) => id === e.target.value)
+          if (preset) onChange({ ...connector, id: preset[0], displayName: preset[1] })
+        }}>
+          <option disabled value="">Choose a preset or enter a custom ID below</option>
+          {presets.map(([id, label]) => <option key={id} value={id}
+            disabled={connectors.some(other => other !== connector && matchesPreset(other, id))}>{label} · {id}</option>)}
+        </select>
+        <small className="hint">Cowork presets may stop working or be removed at any time.</small>
+      </label>}
       <div className="pair">
         <label className="field">
           <span>Display name</span>

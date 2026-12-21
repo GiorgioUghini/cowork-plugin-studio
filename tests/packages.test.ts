@@ -3,6 +3,55 @@ import assert from 'node:assert/strict'
 import { addSkills, buildProject, convertPlugin, importPlugin, packageFiles } from '../src/packages.ts'
 import { changeSkill, changeVersion, decode, editJson, editSkill, encode, json, newManifest, newSkill, readSkill, schemaUrl, setTools, toolFile } from '../src/model.ts'
 import { manifestIssues } from '../src/manifestValidation.ts'
+import { agentIssues, matchesPreset, readAgent, setCapabilities, updateManifest } from '../src/cowork.ts'
+
+test('create a separate agent without overwriting files and remove it when the last option is cleared', () => {
+  const original = buildProject(newManifest('Inbox'), { 'declarativeAgent.json': encode('unrelated file') })
+  const next = setCapabilities(original, [{ name: 'Email' }, { name: 'EmailActions' }])
+  assert.deepEqual(manifestIssues(next.manifest), [])
+  assert.deepEqual(agentIssues(next), [])
+  assert.notEqual(readAgent(next).path, 'declarativeAgent.json')
+  const renamed = updateManifest(next, { ...next.manifest, name: { short: 'New name' } })
+  assert.equal(readAgent(renamed).agent?.name, 'New name')
+  const cleared = setCapabilities(renamed, [])
+  assert.deepEqual(cleared.files, original.files)
+  assert.equal(cleared.manifest.copilotAgents, undefined)
+})
+
+test('preserve scoped capabilities, nested manifests and custom agent metadata on import and edits', () => {
+  const path = 'agents/research.json'
+  const ref = { id: 'my-agent', file: `./${path}` }
+  const manifest = { ...newManifest('Kit'), copilotAgents: { declarativeAgents: [ref] } }
+  const scoped = { name: 'WebSearch', sites: [{ url: 'https://example.com' }] }
+  const agent = { version: 'v1.9', name: 'Research', description: 'Find data', instructions: 'Use the selected sites.', capabilities: [scoped] }
+  const imported = importPlugin({ 'manifest.json': encode(json(manifest)), [path]: encode(json(agent)) })
+  const next = setCapabilities(imported, [...readAgent(imported).agent!.capabilities!, { name: 'People' }])
+  assert.deepEqual(agentIssues(next), [])
+  assert.deepEqual(next.manifest.copilotAgents?.declarativeAgents, [ref])
+  assert.deepEqual(JSON.parse(decode(packageFiles(next)[path])), { ...agent, capabilities: [scoped, { name: 'People' }] })
+  const cleared = setCapabilities(next, [])
+  assert.equal(readAgent(cleared).agent?.instructions, agent.instructions)
+  assert.equal(readAgent(cleared).path, path)
+})
+
+test('validate the knowledge and scenario inputs and remove only detached knowledge files', () => {
+  const empty = buildProject(newManifest('Demo'), { 'keep.txt': encode('other document') })
+  const project = setCapabilities(empty, [{ name: 'EmbeddedKnowledge', files: [] }, { name: 'ScenarioModels' }])
+  assert.equal(agentIssues(project).length, 2)
+  const file = 'knowledge/data.txt'
+  const attached = setCapabilities(project, [{ name: 'EmbeddedKnowledge', files: [{ file }] }])
+  assert.match(agentIssues(attached)[0].text, /Missing embedded/)
+  attached.files[file] = encode('knowledge')
+  assert.deepEqual(agentIssues(attached), [])
+  assert.deepEqual(setCapabilities(attached, []).files, empty.files)
+})
+
+test('recognize SharePoint SPFx endpoints without matching an unrelated server or a lookalike host', () => {
+  const matches = (mcpServerUrl: string) => matchesPreset({ id: 'custom', displayName: 'SharePoint', toolSource: { remoteMcpServer: { mcpServerUrl } } }, 'shared_sharepoint')
+  assert.ok(matches('https://example.sharepoint.com/_api/mcp/spfx?solutionId=test'))
+  assert.ok(!matches('https://example.sharepoint.com/other/mcp'))
+  assert.ok(!matches('https://example.sharepoint.com.invalid/_api/mcp/spfx'))
+})
 
 test('connector references round-trip without a synthesized endpoint or auth', () => {
   const reference = { id: 'source-a', displayName: 'Existing source' }

@@ -349,7 +349,7 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
           value={skill?.raw ?? draft?.text ?? json(server ?? manifest)}
           onChange={source => skill ? updateSkill(source) : setProject(editJson(project, source))} /> :
           skill && parsed?.data ? <SkillForm data={parsed.data} skill={skill} onChange={updateSkill} onFiles={() => show('attachments')} onCursor={onCursor} /> :
-          server && page.kind === 'server' ? <ConnectorForm connector={server} manifestVersion={manifest.manifestVersion}
+          server && page.kind === 'server' ? <ConnectorForm connector={server} connectors={servers} manifestVersion={manifest.manifestVersion}
             onChange={next => {
               const updated = toolPath && !next.toolSource ? setTools(project, page.index, undefined) : project
               setProject(withServers(updated, servers.with(page.index, next)))

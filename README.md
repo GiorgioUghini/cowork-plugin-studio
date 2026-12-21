@@ -16,6 +16,14 @@ The five-step tour appears once per browser profile. Use **Previous** and **Next
 
 Drafts are stored in IndexedDB for this browser and origin, not synced or encrypted by the studio. Clearing site data removes them. Keep ZIP backups. Only import trusted content.
 
+### Experimental Cowork options
+
+**Plugin settings → Capabilities** lets you select 15 agent capabilities and 10 built-in connector IDs. They are expected to work in Cowork but may break or be removed at any time. Selecting them does not grant access or override tenant policy.
+
+Agent capabilities are saved in the package’s [declarative agent manifest](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9). Studio creates a v1.9 file on first use and references it from `copilotAgents.declarativeAgents` in `manifest.json`. Use **Agent JSON** to edit instructions and scope individual sources. Scenario models need model IDs. Embedded knowledge includes up to 10 Word, PowerPoint, Excel, TXT or PDF files of up to 1 MB each in the ZIP. Review them before sharing.
+
+Connector presets add `agentConnectors` references, not remote endpoints. They share the 10-connector limit with custom MCP servers. You can also select a preset under **Connectors → + → Existing connector**. `Dataverse` enables knowledge search; `shared_dataverse` selects the native tools. A configured SharePoint SPFx MCP endpoint is recognized without rewriting its existing ID or authentication.
+
 New packages use Microsoft 365 manifest 1.29; 1.28 requires tool files for remote MCP servers. Imported `devPreview` packages keep their version and `packageName`. To convert one, choose **Plugin settings → General → Manifest version → 1.29**. This updates `$schema` and excludes `packageName` from the stable ZIP. Other unsupported fields are flagged, not silently removed. Studio checks the manifest against the matching schema bundled with `@microsoft/app-manifest`, without fetching URLs from the package. Schema validation does not verify that a referenced connector is available in your tenant.
 
 Open, Claude and Cursor plugin conversion handles standard `skills/*/SKILL.md` folders and HTTPS MCP endpoints only. Review auth, URLs, icons and metadata after conversion. Local servers, agents, commands, hooks, environment settings and credentials are not converted. ZIP limits: 1,024 entries, 72 MiB compressed, 64 MiB expanded, 12 MiB per file. Cowork's smaller per-skill limits also apply.

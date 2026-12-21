@@ -2,6 +2,9 @@ import { isMap, parseDocument, stringify } from 'yaml'
 import { z } from 'zod'
 import { checkCompanions, type Files } from './archive.ts'
 import { manifestIssues } from './manifestValidation.ts'
+import { agentIssues, updateManifest } from './cowork.ts'
+import { decode, encode, message, pathOf, safePath } from './files.ts'
+export { decode, encode, json, message, pathOf, safePath } from './files.ts'
 
 const text = z.string()
 const remoteSchema = z.looseObject({
@@ -27,6 +30,9 @@ const manifestSchema = z.looseObject({
   accentColor: text,
   agentSkills: z.array(z.looseObject({ folder: text })).optional(),
   agentConnectors: z.array(serverSchema).optional(),
+  copilotAgents: z.looseObject({
+    declarativeAgents: z.array(z.looseObject({ id: text, file: text })).optional(),
+  }).optional(),
   permissions: z.array(text).optional(),
   validDomains: z.array(text).optional(),
 })
@@ -34,7 +40,7 @@ const manifestSchema = z.looseObject({
 export type Connector = z.infer<typeof serverSchema>
 export type RemoteServer = z.infer<typeof remoteSchema>
 export type Manifest = z.infer<typeof manifestSchema>
-export type Page = { kind: 'settings' } | { kind: 'skill' | 'server'; index: number }
+export type Page = { kind: 'settings'; tab?: 'General' | 'Developer' | 'Capabilities' } | { kind: 'skill' | 'server'; index: number }
 export type Skill = { raw: string; files: Files; folder: string }
 export type Project = {
   key: string
@@ -43,16 +49,12 @@ export type Project = {
   files: Files
   page: Page
   previewPackageName?: string
+  generatedAgent?: string
   draft?: { text: string; error?: string }
 }
 
-export const encode = (value: string) => new TextEncoder().encode(value)
-export const decode = (value: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(value)
-export const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n'
-export const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 export const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 64).replace(/^-|-$/g, '')
 export const schemaUrl = (version: string) => `https://developer.microsoft.com/json-schemas/teams/v${version === 'devPreview' ? 'DevPreview' : version}/MicrosoftTeams.schema.json`
-export const pathOf = (file: string) => file.replace(/^\.\//, '')
 export const toolFile = (server: Connector) => server.toolSource?.remoteMcpServer?.mcpToolDescription?.file
 export const validName = (name: string) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64
 
@@ -167,7 +169,7 @@ export function editJson(project: Project, source: string): Project {
     if (refs.length !== skills.length || refs.some((ref, i) => pathOf(ref.folder) !== skills[i].folder)) {
       throw new Error('Skill folders follow SKILL.md. Add, rename or remove skills in the explorer.')
     }
-    return { ...project, manifest: next, draft }
+    return { ...updateManifest(project, next), draft }
   } catch (error) {
     return { ...project, draft: { ...draft, error: message(error) } }
   }
@@ -186,19 +188,17 @@ export function setTools(project: Project, index: number, value?: string): Proje
     for (let i = 2; Object.hasOwn(files, pathOf(file)); i++) file = `./tools/${stem}-${i}.json`
   }
   const path = pathOf(file)
-  const valid = safePath(path) && /\.json$/i.test(path) && path.toLowerCase() !== 'manifest.json'
+  const agentFile = project.manifest.copilotAgents?.declarativeAgents?.[0]?.file
+  const valid = safePath(path) && /\.json$/i.test(path) && path.toLowerCase() !== 'manifest.json' &&
+    path.toLowerCase() !== pathOf(agentFile ?? '').toLowerCase()
   if (value !== undefined && !valid) {
-    throw new Error('Set a relative .json tool file path in Code view.')
+    throw new Error('Set a separate relative .json tool file path in Code view.')
   }
   if (value !== undefined) files[path] = encode(value)
   else if (valid && !servers.some((item, i) => index !== i && pathOf(toolFile(item) ?? '') === path)) delete files[path]
   const remoteMcpServer = { ...remote, mcpToolDescription: value === undefined ? undefined : { file } }
   servers[index] = { ...connector, toolSource: { ...connector.toolSource, remoteMcpServer } }
   return withServers({ ...project, files }, servers)
-}
-
-export function safePath(path: string) {
-  return !/[\\:\0]/.test(path) && path.split('/').every(part => part && part !== '.' && part !== '..')
 }
 
 function isUrl(input: string, https = true) {
@@ -214,7 +214,9 @@ export function issues(project: Project): Issue[] {
   const result: Issue[] = []
   const problem = (text: string, page: Page = { kind: 'settings' }) => result.push({ page, text })
   if (draft?.error) problem(draft.error, project.page)
-  if (!skills.length && !servers.length) problem('Add at least one skill or connector.')
+  if (!skills.length && !servers.length && !m.copilotAgents?.declarativeAgents?.length)
+    problem('Add at least one skill, connector or agent capability.')
+  result.push(...agentIssues(project))
   if (skills.length > 20 || servers.length > 10) problem('Use up to 20 skills and 10 connectors.')
   if (!m.name.short.trim() || m.name.short.length > 30 || (m.name.full?.length ?? 0) > 100) problem('Set a plugin name (1–30 characters) and an optional full name (up to 100).')
   if (!m.description.short.trim() || m.description.short.length > 80 || !m.description.full.trim() || m.description.full.length > 4000) problem('Provide short and full plugin descriptions (up to 80 and 4,000 characters).')
