@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CloudUpload, FileText,
-  FolderArchive, FolderPlus, Link2, Package, PlugZap, Plus, Server, Settings2, Sparkles,
+  FolderArchive, FolderPlus, Link2, Package, PlugZap, Plus, Scale, Server, Settings2, Sparkles,
 } from 'lucide-react'
 import { imageUrl } from './icons'
 import { pathOf, skillInfo, type Page, type Project } from './model'
@@ -78,6 +78,9 @@ export function Sidebar({ project, navigate, add, plugins, create, browse, files
       <button className="side-link" onClick={files}><FolderArchive size={16} />Package files</button>
       <a className="side-link" href="https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development" target="_blank" rel="noreferrer">
         <BookOpen size={16} />Documentation<span className="spacer" /><ArrowUpRight size={14} />
+      </a>
+      <a className="side-link" href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer">
+        <Scale size={16} />Licenses &amp; notices<span className="spacer" /><ArrowUpRight size={14} />
       </a>
     </div>
   </aside>

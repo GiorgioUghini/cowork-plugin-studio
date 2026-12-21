@@ -27,3 +27,9 @@ Use Node.js 24 or newer. Run `npm ci`, then `npm run dev`. Run `npm test` for pa
 `npm run build` type-checks and generates the static `dist` directory. The Pages workflow builds and publishes `master`; the custom domain is configured in GitHub Pages, with a DNS-only Cloudflare CNAME pointing to `giorgioughini.github.io`.
 
 References: [Build plugins for Cowork](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development) · [Upload and manage plugins](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugins).
+
+## License
+
+Plugin Studio’s original code is licensed under the [MIT License](LICENSE). Third-party libraries, icons, schemas and fonts retain their own licenses. See [Licenses & notices](public/THIRD_PARTY_NOTICES.txt) for the terms and attributions included with the [published site](https://plugin-studio.giorgioughini.win/THIRD_PARTY_NOTICES.txt).
+
+The notices file is maintained manually. Update it when changing bundled dependencies or assets. The studio’s license does not apply to your plugin content just because you edit or export it here.
