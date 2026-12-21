@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AlertCircle, ArrowDownToLine, Check, ChevronRight, CircleCheck, CloudCheck, CodeXml, Copy, Download,
+  AlertCircle, ArrowDownToLine, Check, ChevronRight, CircleCheck, CodeXml, Compass, Copy, Download,
   Ellipsis, File, FileArchive, FileDown, FileJson, FileText, FolderOpen, Menu,
-  Package, PanelLeft, Plus, Server, SlidersHorizontal, Sparkles, Trash2, Upload, X,
+  Package, PanelLeft, Plus, Server, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X,
 } from 'lucide-react'
 import { readArchive, writeArchive } from './archive'
 import {
@@ -10,16 +10,18 @@ import {
   withServers, withSkills, type Page, type Project,
 } from './model'
 import { addSkills, convertPlugin, importPlugin, importSkill, packageFiles } from './packages'
-import { createPlugin, loadProject, removeProject, saveProject, summary, type Saved } from './workspace'
+import { createPlugin, loadProject, markTourSeen, removeProject, saveProject, summary, type Saved } from './workspace'
 import { defaultIcons } from './icons'
 import { Sidebar, skillTitle } from './Sidebar'
 import { Editor } from './Editor'
 import { Attachments, Settings, SkillForm } from './Forms'
 import { ConnectorForm } from './ConnectorForm'
+import { Tour, tourSteps } from './Tour'
 
 const dialogs = {
   plugins: 'Your plugins', new: 'New plugin', remove: 'Confirm removal', files: 'Package files',
   problems: 'Package checks', attachments: 'Skill files', importSkill: 'Import skills',
+  privacy: 'Your plugin data stays in this browser',
 }
 type DialogName = keyof typeof dialogs
 type Notice = { text: string; error?: boolean }
@@ -53,14 +55,17 @@ function download(file: Blob, name: string) {
 
 const isMobile = () => window.matchMedia('(max-width: 760px)').matches
 
-export function App({ initial, recent, storageError }: { initial: Project; recent: Saved[]; storageError?: string }) {
+export function App({ initial, recent, firstVisit, storageError }: { initial: Project; recent: Saved[]; firstVisit?: boolean; storageError?: string }) {
   const [project, setProject] = useState(initial)
   const [saved, setSaved] = useState(recent)
   const [saving, setSaving] = useState(true)
   const [saveError, setSaveError] = useState(storageError)
+  const saveLabel = saveError ? 'Not saved' : saving ? 'Saving in this browser…' : 'Saved in this browser'
   const [dialog, setDialog] = useState<DialogName>()
   const [notice, setNotice] = useState<Notice>()
   const [side, setSide] = useState(!isMobile())
+  const [tourIndex, setTourIndex] = useState<number | null>(firstVisit ? 0 : null)
+  const explorerOpen = tourIndex === null ? side : tourSteps[tourIndex].explorer || (side && !isMobile())
   const [menu, setMenu] = useState(false)
   const [code, setCode] = useState(!!initial.draft)
   const [cursor, setCursor] = useState([1, 1])
@@ -85,6 +90,10 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
   const otherPlugins = saved.filter(s => s.key !== project.key)
   const report = (text: string) => setNotice({ text, error: true })
   const toast = (text: string) => setNotice({ text })
+
+  useEffect(() => {
+    if (firstVisit) markTourSeen().catch(error => report(`Could not remember the tour: ${message(error)}`))
+  }, [firstVisit])
 
   useEffect(() => {
     if (storageError) return
@@ -134,6 +143,10 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
   function show(which?: DialogName) {
     setMenu(false)
     setDialog(which)
+  }
+  function replayTour() {
+    show()
+    setTourIndex(0)
   }
   function resetView(next: Project) {
     setProject(next)
@@ -260,14 +273,14 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
     catch (error) { return message(error) }
   }, [project, dialog])
 
-  return <div className={`studio${side ? ' side-open' : ''}`}
+  return <div className={`studio${explorerOpen ? ' side-open' : ''}`} spellCheck={false}
     onDragOver={e => {
-      if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) }
+      if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(tourIndex === null) }
     }}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
     onDrop={e => {
       e.preventDefault(); setDragging(false)
-      void importFiles(Array.from(e.dataTransfer.files), true)
+      if (tourIndex === null) void importFiles(Array.from(e.dataTransfer.files), true)
     }}>
     <header>
       <button className="icon-btn mobile-menu" onClick={() => setSide(!side)} aria-label="Open explorer"><Menu size={20} /></button>
@@ -275,19 +288,22 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
       <h1>Plugin Studio</h1>
       <span className="brand-context">Copilot Cowork</span>
       <div className="spacer" />
-      <span className={`saved${saveError ? ' warning' : ''}`} role="status" title={saveError || 'Stored only in this browser'}>
-        {saveError ? <AlertCircle size={16} /> : <CloudCheck size={17} />}
-        {saveError ? 'Not saved' : saving ? 'Saving…' : 'Saved locally'}
-      </span>
+      <button className={`saved${saveError ? ' warning' : ''}`} data-tour="privacy" onClick={() => show('privacy')}
+        aria-label={`Privacy details: ${saveLabel}. No uploads.`}
+        title="Your plugin data is never sent to a server. View privacy details." aria-haspopup="dialog">
+        {saveError ? <AlertCircle size={16} /> : <ShieldCheck size={16} />}
+        <span>{saveLabel}</span>
+        <span aria-hidden="true">·</span>No uploads
+      </button>
       <span className="divider" />
-      <button className="btn new-plugin" onClick={() => show('new')}><Plus size={16} />New plugin</button>
+      <button className="btn new-plugin" aria-label="New plugin" title="New plugin" data-tour="create" onClick={() => show('new')}><Plus size={16} /><span>New plugin</span></button>
       <input type="file" multiple accept=".zip,.skill,.md" hidden ref={picker} aria-label="Import files" onChange={e => {
         void importFiles(Array.from(e.target.files ?? [])); e.target.value = ''
       }} />
       <button className="btn" disabled={busy} onClick={browse} aria-label="Import" title="Import a plugin or skill"><Upload size={16} /><span>Import</span></button>
-      <button className="btn primary" disabled={busy} onClick={exportZip} aria-label="Download ZIP"><Download size={16} />Download ZIP</button>
+      <button className="btn primary" disabled={busy} onClick={exportZip} aria-label="Download ZIP" data-tour="download"><Download size={16} />Download ZIP</button>
     </header>
-    {side && <>
+    {explorerOpen && <>
       <div className="backdrop" onClick={() => setSide(false)} />
       <Sidebar project={project} navigate={navigate} add={add} browse={browse}
         plugins={() => show('plugins')} create={() => show('new')} files={() => show('files')} />
@@ -317,6 +333,7 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
             </>}
             <button onClick={() => show('files')}><FileArchive size={15} />Package files</button>
             <button onClick={() => show('problems')}><CircleCheck size={15} />Check package</button>
+            <button onClick={replayTour}><Compass size={15} />Take the tour</button>
             <button className="danger" onClick={() => { setDeleting(page.kind === 'settings' ? summary(project) : undefined); show('remove') }}>
               <Trash2 size={15} />Remove {skill ? 'skill' : server ? 'connector' : 'plugin'}
             </button>
@@ -360,7 +377,15 @@ export function App({ initial, recent, storageError }: { initial: Project; recen
       <button className="icon-btn" aria-label="Dismiss" onClick={() => setNotice(undefined)}><X size={15} /></button>
     </div>}
     {dragging && <div className="drag-target"><Upload size={30} />Drop a plugin ZIP or add skills</div>}
+    {tourIndex !== null && <Tour index={tourIndex} go={setTourIndex} close={() => setTourIndex(null)} saveError={saveError} />}
     {dialog && <Dialog key={dialog} title={dialogs[dialog]} close={() => show()}>
+      {dialog === 'privacy' && <div className="privacy-info fields">
+        <p className="line"><ShieldCheck size={23} />Plugin Studio never sends your files, edits or settings to a server.</p>
+        <p>The browser handles imports, validation and ZIP creation. Studio has no analytics, cloud sync or connection to the MCP servers you configure.</p>
+        <p>{saveError ? 'Browser storage is unavailable. Download a ZIP before leaving.' :
+          'Drafts are saved in this browser profile only. Clearing site data removes them. Download a ZIP to keep a backup or move to another device.'}</p>
+        <button className="btn" onClick={replayTour}><Compass size={16} />Take the tour</button>
+      </div>}
       {dialog === 'new' && <form className="fields" onSubmit={e => {
         e.preventDefault()
         const value = String(new FormData(e.currentTarget).get('name')).trim()

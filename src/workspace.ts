@@ -1,4 +1,4 @@
-import { createStore, get, promisifyRequest } from 'idb-keyval'
+import { createStore, get, set, promisifyRequest } from 'idb-keyval'
 import { newManifest, newSkill, withSkills, type Project } from './model'
 import { buildProject } from './packages'
 import { defaultIcons } from './icons'
@@ -68,13 +68,14 @@ export type Saved = { key: string; name: string }
 const store = createStore('plugin-studio', 'projects')
 export const summary = (project: Project) => ({ key: project.key, name: project.manifest.name.short || 'Untitled plugin' })
 export const loadProject = (key: string) => get<Project>(key, store)
+export const markTourSeen = () => set('tourSeen', true, store)
 
 export async function openWorkspace() {
-  const recent = await get<Saved[]>('recent', store) ?? []
-  if (!recent.length) return { recent, project: example() }
+  const [recent = [], tourSeen] = await Promise.all([get<Saved[]>('recent', store), get<boolean>('tourSeen', store)])
+  if (!recent.length) return { recent, project: example(), firstVisit: !tourSeen }
   const project = await loadProject(recent[0].key)
   if (!project) throw new Error('Could not find your last plugin in browser storage.')
-  return { recent, project }
+  return { recent, project, firstVisit: !tourSeen }
 }
 
 // Edit the recent list and the project in the same transaction, including across tabs.

@@ -10,12 +10,12 @@ export function skillTitle(skill: Project['skills'][number]) {
   return skillInfo(skill).data?.name || skill.folder.split('/').at(-1) || 'Untitled skill'
 }
 
-function Collection({ label, icon, count, addLabel, add, children }: {
-  label: string; icon: ReactNode; count: number; addLabel: string; add: () => void; children: ReactNode
+function Collection({ label, icon, count, addLabel, add, children, tourTarget }: {
+  label: string; icon: ReactNode; count: number; addLabel: string; add: () => void; children: ReactNode; tourTarget?: string
 }) {
   const [open, setOpen] = useState(true)
   return <section className="collection">
-    <div className="line">
+    <div className="line" data-tour={tourTarget}>
       <button className="tree-heading" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
         {icon}{label}<span className="counter">{count}</span>
@@ -54,10 +54,10 @@ export function Sidebar({ project, navigate, add, plugins, create, browse, files
         <button className="icon-btn" title="New plugin" aria-label="Create a new plugin" onClick={create}><FolderPlus size={16} /></button>
       </div>
       <nav>
-        <button className="single-nav" aria-current={page.kind === 'settings' && 'page'} onClick={() => navigate({ kind: 'settings' })}>
+        <button className="single-nav" data-tour="settings" aria-current={page.kind === 'settings' && 'page'} onClick={() => navigate({ kind: 'settings' })}>
           <Settings2 size={17} />Plugin settings
         </button>
-        <Collection label="Skills" icon={<Sparkles className="purple" size={17} />} count={skills.length} addLabel="Add skill" add={() => add('skill')}>
+        <Collection label="Skills" icon={<Sparkles className="purple" size={17} />} count={skills.length} tourTarget="skills" addLabel="Add skill" add={() => add('skill')}>
           {skills.map((skill, index) => <button key={index} aria-current={page.kind === 'skill' && index === page.index && 'page'}
             onClick={() => navigate({ kind: 'skill', index })}><FileText size={15} /><span>{skillTitle(skill)}</span></button>)}
         </Collection>

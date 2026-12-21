@@ -23,6 +23,7 @@ const raw = '---\nname: release-notes\ndescription: Summarize releases\nlicense:
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
+  await button(page, 'Skip tour').click()
   await expect(button(page, 'Visual')).toBeVisible()
 })
 
@@ -50,7 +51,7 @@ test('visual and raw skill edits, preview, persistence, companion files and ZIP 
   await page.getByLabel('Add companion files').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Feature A') })
   await expect(page.getByRole('dialog')).toContainText('references/notes.txt')
   await button(page, 'Close').click()
-  await expect(page.getByText('Saved locally')).toBeVisible()
+  await expect(page.getByText('Saved in this browser')).toBeVisible()
   await page.reload()
   await expect(field(page, 'Description')).toHaveValue('Write a release summary.')
   const zip = await getZip(page)
@@ -137,6 +138,11 @@ test('edit a connector reference, preserve preview ZIPs and explicitly convert t
 })
 
 test('drop into an open plugin and import into a fresh one', async ({ page }) => {
+  await page.evaluate(() => document.fonts.ready)
+  const requests: string[] = []
+  page.on('request', request => {
+    if (request.url().startsWith('http')) requests.push(request.resourceType())
+  })
   const dataTransfer = await page.evaluateHandle(text => {
     const transfer = new DataTransfer()
     transfer.items.add(new File([text], 'skill.md', { type: 'text/markdown' }))
@@ -153,6 +159,9 @@ test('drop into an open plugin and import into a fresh one', async ({ page }) =>
   await page.getByText('Productivity Kit', { exact: true }).click()
   await expect(button(page, 'meeting-summary')).toBeVisible()
   await expect(button(page, 'release-notes')).toBeVisible()
+  await field(page, 'Description').fill('Private notes for the team.')
+  await getZip(page)
+  expect(requests).toEqual([])
 })
 
 test('mobile explorer, wrapping and editor toolbar', async ({ page }) => {

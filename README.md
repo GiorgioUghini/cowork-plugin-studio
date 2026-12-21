@@ -2,6 +2,10 @@
 
 [Open Plugin Studio](https://plugin-studio.giorgioughini.win/) to edit and package plugins for Microsoft Copilot Cowork. React, CodeMirror, YAML parsing, icon processing and ZIP handling all run in your browser. The site has no application server, telemetry or remote fonts. It does not contact the MCP endpoints you enter.
 
+**Your plugin data stays in this browser.** GitHub Pages serves the site files, but Plugin Studio never sends your plugin files, edits or settings to a server. The production site’s Content Security Policy blocks network connections from the editor. Select the shield in the header for storage and backup details.
+
+The five-step tour appears once per browser profile. Use **Previous** and **Next** or the left and right arrow keys to navigate, and **Skip tour** or Escape to exit. Replay it from **More actions → Take the tour**.
+
 ## From draft to ZIP
 
 1. Edit the sample, choose **New plugin**, or **Import** a Microsoft 365 package. Each imported plugin opens as a new local copy. Select the plugin name in the explorer to switch drafts.
