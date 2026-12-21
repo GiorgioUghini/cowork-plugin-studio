@@ -18,7 +18,7 @@ Drafts are stored in IndexedDB for this browser and origin, not synced or encryp
 
 ### Experimental Cowork options
 
-**Plugin settings → Capabilities** lets you select 15 agent capabilities and 10 built-in connector IDs. They are expected to work in Cowork but may break or be removed at any time. Selecting them does not grant access or override tenant policy.
+**Plugin settings → Capabilities** lets you select 15 agent capabilities and 10 built-in connector IDs. The 15 capabilities configure only the [declarative agent in the package](https://learn.microsoft.com/en-us/plugins/overview#plugins-and-declarative-agent-actions). They don’t enable features directly in Copilot Cowork. To [extend Cowork itself](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development), add skills or connectors. Experimental options may break or be removed at any time. Tenant licenses and permissions still apply.
 
 Agent capabilities are saved in the package’s [declarative agent manifest](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9). Studio creates a v1.9 file on first use and references it from `copilotAgents.declarativeAgents` in `manifest.json`. Use **Agent JSON** to edit instructions and scope individual sources. Scenario models need model IDs. Embedded knowledge includes up to 10 Word, PowerPoint, Excel, TXT or PDF files of up to 1 MB each in the ZIP. Review them before sharing.
 

@@ -8,7 +8,7 @@ import { encode, message, withServers, type Project } from './model'
 import { Editor } from './Editor'
 import './capabilities.css'
 
-const experimentalHint = 'These options are expected to work in Cowork, but may break or be removed at any time.'
+const experimentalHint = 'Support varies by product. These options may break or be removed at any time.'
 
 export function Experimental() {
   return <span className="experimental" title={experimentalHint}><FlaskConical size={13} />Experimental</span>
@@ -91,7 +91,7 @@ export function Capabilities({ project, onChange, report }: Props) {
           {source ? <><List size={15} />Options</> : <><Braces size={15} />Agent JSON</>}
         </button>}
       </div>
-      <p className="hint">Choose what the declarative agent can use. Your tenant’s licenses and permissions still apply.</p>
+      <p className="hint"><strong>Declarative agent only.</strong> These settings don’t enable features directly in Copilot Cowork. To extend Cowork itself, add skills or connectors. Your tenant’s licenses and permissions still apply.</p>
       {problem && <p role="alert" className="warning hint">{problem}</p>}
       {older && <p className="hint">This agent uses {state.agent?.version}. Options require v1.9. Review the file in Agent JSON before upgrading.</p>}
       {source && state.path ? <div className="agent-source">
