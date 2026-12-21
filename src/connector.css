@@ -1,0 +1,142 @@
+.connector-form .connector-code,
+.connector-form code {
+  font-family: var(--mono);
+  font-size: 0.93em;
+}
+
+.connector-form .hint {
+  margin: 0;
+  line-height: 1.55;
+  font-weight: 400;
+}
+
+.connector-form .connector-warning {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.connector-form .connector-auth {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.connector-auth legend {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.connector-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+  gap: 10px;
+  margin: 9px 0;
+}
+
+.connector-mode {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.connector-mode:hover {
+  border-color: var(--muted);
+}
+
+.connector-mode:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.connector-mode:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.connector-mode input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.connector-mode .hint {
+  display: block;
+  padding-top: 4px;
+}
+
+.connector-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+
+.connector-tools > .btn {
+  justify-self: start;
+}
+
+.connector-row,
+.connector-tools h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.connector-row {
+  justify-content: space-between;
+}
+
+.connector-tools h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.connector-file {
+  flex-wrap: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.connector-file code {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.connector-tools .icon-btn:hover {
+  color: var(--accent);
+}
+
+.connector-tool,
+.connector-editor {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.connector-tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 18px 18px;
+}
+
+.connector-tool .field code {
+  margin-left: 5px;
+}
+
+.connector-editor {
+  height: clamp(280px, 42vh, 500px);
+  overflow: hidden;
+}

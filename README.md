@@ -1,0 +1,23 @@
+# Plugin Studio
+
+[Open Plugin Studio](https://plugin-studio.giorgioughini.win/) to edit and package plugins for Microsoft Copilot Cowork. React, CodeMirror, YAML parsing, icon processing and ZIP handling all run in your browser. The site has no application server, telemetry or remote fonts. It does not contact the MCP endpoints you enter.
+
+## From draft to ZIP
+
+1. Edit the sample, choose **New plugin**, or **Import** a Microsoft 365 package. Each imported plugin opens as a new local copy. Select the plugin name in the explorer to switch drafts.
+2. Add skills or MCP servers with **+**. Drop `.md`, `.skill` or standalone skill ZIP files into the current plugin. The import picker also lets you start a separate plugin with those skills.
+3. Use **Visual** or **Code** to edit skill frontmatter and instructions, a connector or the manifest. Skill folders track the YAML name; add and remove skills in the explorer. **Attach files** adds references, assets or scripts without running them.
+4. Replace the sample publisher and policy URLs under **Plugin settings → Developer**. Configure icons, capabilities and authentication. Use an OAuth registration ID, never a secret. Cowork discovers tools and confirmation hints from the server, not the optional packaged tool list.
+5. **Download ZIP** runs local checks and creates a Microsoft 365 package with `manifest.json` at the root. Validate it with Microsoft's tools and upload through **Plugins → Add → Upload** in Cowork. The studio does not provision, authenticate or publish a plugin to a tenant.
+
+Drafts are stored in IndexedDB for this browser and origin, not synced or encrypted by the studio. Clearing site data removes them. Keep ZIP backups. Only import trusted content.
+
+New packages use Microsoft 365 manifest 1.29; 1.28 requires tool files for MCP servers. Open, Claude and Cursor plugin conversion handles standard `skills/*/SKILL.md` folders and HTTPS MCP endpoints only. Review auth, URLs, icons and metadata after conversion. Local servers, command hooks, environment settings and credentials are not converted. ZIP limits: 1,024 entries, 72 MiB compressed, 64 MiB expanded, 12 MiB per file. Cowork's smaller per-skill limits also apply.
+
+## Development
+
+Use Node.js 24 or newer. Run `npm ci`, then `npm run dev`. Run `npm test` for packaging tests and `npm run test:browser` for Playwright end-to-end tests (Edge on Windows, or `npx playwright install chromium` elsewhere). Set `STUDIO_URL` to test an existing deployment.
+
+`npm run build` type-checks and generates the static `dist` directory. The Pages workflow builds and publishes `master`; the custom domain is configured in GitHub Pages, with a DNS-only Cloudflare CNAME pointing to `giorgioughini.github.io`.
+
+References: [Build plugins for Cowork](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development) · [Upload and manage plugins](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugins).
