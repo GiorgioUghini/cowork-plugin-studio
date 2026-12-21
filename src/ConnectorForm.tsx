@@ -78,7 +78,7 @@ export function ConnectorForm({ connector, connectors, onChange, tools, onToolsC
           {presets.map(([id, label]) => <option key={id} value={id}
             disabled={connectors.some(other => other !== connector && matchesPreset(other, id))}>{label} · {id}</option>)}
         </select>
-        <small className="hint">Cowork presets may stop working or be removed at any time.</small>
+        <small className="hint">These Copilot Cowork presets may stop working or be removed at any time. Other Copilot products may not recognize their IDs.</small>
       </label>}
       <div className="pair">
         <label className="field">

@@ -131,7 +131,7 @@ export function Capabilities({ project, onChange, report }: Props) {
     </section>}
     {!!visibleConnectors.length && <section className="cowork-section">
       <div className="line"><h3>Built-in connectors</h3><span className="counter">{connectors.length} / 10</span><Experimental /></div>
-      <p className="hint">These IDs enable MCP tools or native Dataverse tools. The 10-connector limit includes custom servers. Manage configured servers in the explorer.</p>
+      <p className="hint"><strong>For Copilot Cowork.</strong> These preset IDs don’t add actions to a declarative agent. Other Copilot products may not recognize them. The 10-connector limit includes custom MCP servers.</p>
       <div className="cowork-options">
         {visibleConnectors.map(([id, displayName, detail]) => {
           const existing = connectors.find(c => matchesPreset(c, id))
