@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle, ArrowDownToLine, Check, ChevronRight, CircleCheck, CodeXml, Compass, Copy, Download,
   Ellipsis, File, FileArchive, FileDown, FileJson, FileText, FolderOpen, Menu,
-  Package, PanelLeft, Plus, Server, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X,
+  Package, PanelLeft, Paperclip, Plus, Server, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, X,
 } from 'lucide-react'
 import { readArchive, writeArchive } from './archive'
 import {
@@ -14,13 +14,15 @@ import { createPlugin, loadProject, markTourSeen, removeProject, saveProject, su
 import { defaultIcons } from './icons'
 import { Sidebar, skillTitle } from './Sidebar'
 import { Editor } from './Editor'
-import { Attachments, Settings, SkillForm } from './Forms'
+import { Settings, SkillForm } from './Forms'
+import { basename, fileMode, FileManager, fileSize, SupportingEditor } from './SupportingFiles'
+import { fileText, removeSupportingFile, supportingFiles } from './supporting'
 import { ConnectorForm } from './ConnectorForm'
 import { Tour, tourSteps } from './Tour'
 
 const dialogs = {
   plugins: 'Your plugins', new: 'New plugin', remove: 'Confirm removal', files: 'Package files',
-  problems: 'Package checks', attachments: 'Skill files', importSkill: 'Import skills',
+  problems: 'Package checks', attachments: 'Supporting files', addFile: 'Add supporting file', importSkill: 'Import skills',
   privacy: 'Your plugin data stays in this browser',
 }
 type DialogName = keyof typeof dialogs
@@ -80,13 +82,17 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
   const servers = manifest.agentConnectors ?? []
   const skill = page.kind === 'skill' ? skills[page.index] : undefined
   const server = page.kind === 'server' ? servers[page.index] : undefined
+  const supporting = useMemo(() => supportingFiles(project), [project])
+  const file = page.kind === 'file' ? supporting[page.path] : undefined
+  const text = useMemo(() => file && fileText(file), [file])
+  const mode = page.kind === 'file' ? fileMode(page.path) : undefined
   const parsed = useMemo(() => skill && skillInfo(skill), [skill])
   const errors = useMemo(() => issues(project), [project])
   const rawError = draft?.error || parsed?.error
-  const raw = code || !!rawError
+  const raw = code || (!!rawError && !file)
   const toolPath = server && toolFile(server)
-  const name = skill ? skillTitle(skill) : server ? server.displayName || 'Untitled connector' : 'Plugin settings'
-  const pageKey = project.key + page.kind + (page.kind === 'settings' ? '' : page.index)
+  const name = page.kind === 'file' ? basename(page.path) : skill ? skillTitle(skill) : server ? server.displayName || 'Untitled connector' : 'Plugin settings'
+  const pageKey = project.key + page.kind + (page.kind === 'settings' ? '' : page.kind === 'file' ? page.path : page.index)
   const otherPlugins = saved.filter(s => s.key !== project.key)
   const report = (text: string) => setNotice({ text, error: true })
   const toast = (text: string) => setNotice({ text })
@@ -158,7 +164,7 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
   function canLeave() {
     if (!draft?.error) return true
     show()
-    report('Fix the JSON error or discard the invalid edit first.')
+    report('Fix the error or discard the invalid edit first.')
     return false
   }
   function navigate(target: Page, openCode = false) {
@@ -193,6 +199,12 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
   }
   function removeItem() {
     if (page.kind === 'settings') return
+    if (page.kind === 'file') {
+      const index = skills.findIndex(item => page.path.startsWith(`${item.folder}/`))
+      const next = removeSupportingFile(project, page.path)
+      resetView({ ...next, draft: undefined, page: index < 0 ? { kind: 'settings' } : { kind: 'skill', index } })
+      return
+    }
     const { index, kind } = page
     const clean = { ...project, draft: undefined }
     const next = kind === 'skill'
@@ -275,12 +287,12 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
 
   return <div className={`studio${explorerOpen ? ' side-open' : ''}`} spellCheck={false}
     onDragOver={e => {
-      if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(tourIndex === null) }
+      if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(tourIndex === null && !dialog) }
     }}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
     onDrop={e => {
       e.preventDefault(); setDragging(false)
-      if (tourIndex === null) void importFiles(Array.from(e.dataTransfer.files), true)
+      if (tourIndex === null && !dialog) void importFiles(Array.from(e.dataTransfer.files), true)
     }}>
     <header>
       <button className="icon-btn mobile-menu" onClick={() => setSide(!side)} aria-label="Open explorer"><Menu size={20} /></button>
@@ -305,7 +317,8 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
     </header>
     {explorerOpen && <>
       <div className="backdrop" onClick={() => setSide(false)} />
-      <Sidebar project={project} navigate={navigate} add={add} browse={browse}
+      <Sidebar key={project.key} project={project} navigate={navigate} add={add} browse={browse}
+        supporting={Object.keys(supporting).sort()} addFile={() => { if (canLeave()) show('addFile') }}
         plugins={() => show('plugins')} create={() => show('new')} files={() => show('files')} />
     </>}
     <main>
@@ -313,17 +326,17 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
         <button className="icon-btn collapse" title="Toggle explorer" aria-label="Toggle explorer" onClick={() => setSide(!side)}><PanelLeft size={17} /></button>
         <span className="divider" />
         <div className="crumbs">
-          {skill ? <Sparkles size={16} className="purple" /> : server ? <Server size={16} className="teal" /> : <FileJson size={16} className="purple" />}
-          <span>{skill ? 'Skills' : server ? 'Connectors' : 'Plugin settings'}</span>
+          {file ? <Paperclip size={16} /> : skill ? <Sparkles size={16} className="purple" /> : server ? <Server size={16} className="teal" /> : <FileJson size={16} className="purple" />}
+          <span>{file ? 'Supporting files' : skill ? 'Skills' : server ? 'Connectors' : 'Plugin settings'}</span>
           <ChevronRight size={14} />
           <strong>{page.kind === 'settings' ? 'manifest.json' : name}</strong>
           {skill && raw && <><ChevronRight size={14} /><span>SKILL.md</span></>}
         </div>
         <div className="spacer" />
-        <div className="toggle" role="group" aria-label="Editor mode">
+        {(!file || (mode === 'markdown' && text !== undefined)) && <div className="toggle" role="group" aria-label="Editor mode">
           <button aria-pressed={!raw} onClick={() => changeMode(false)}><SlidersHorizontal size={14} />Visual</button>
           <button aria-pressed={raw} onClick={() => changeMode(true)}><CodeXml size={16} />Code</button>
-        </div>
+        </div>}
         <div className="menu-anchor" ref={menuRef}>
           <button className="icon-btn" title="More actions" aria-label="More actions" aria-expanded={menu} onClick={() => setMenu(!menu)}><Ellipsis size={19} /></button>
           {menu && <div className="popover">
@@ -335,7 +348,7 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
             <button onClick={() => show('problems')}><CircleCheck size={15} />Check package</button>
             <button onClick={replayTour}><Compass size={15} />Take the tour</button>
             <button className="danger" onClick={() => { setDeleting(page.kind === 'settings' ? summary(project) : undefined); show('remove') }}>
-              <Trash2 size={15} />Remove {skill ? 'skill' : server ? 'connector' : 'plugin'}
+              <Trash2 size={15} />Remove {file ? 'file' : skill ? 'skill' : server ? 'connector' : 'plugin'}
             </button>
           </div>}
         </div>
@@ -344,8 +357,11 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
       {rawError && <div className="error-bar" role="alert"><span>{rawError}</span>
         {draft && <button className="btn" onClick={() => setProject({ ...project, draft: undefined })}>Discard invalid edit</button>}
       </div>}
-      <div className={raw ? 'raw' : 'form-scroll'} key={pageKey}>
-        {raw ? <Editor label={skill ? 'SKILL.md' : 'JSON'} mode={skill ? 'markdown' : 'json'} onCursor={onCursor}
+      <div className={raw || file ? 'raw' : 'form-scroll'} key={pageKey}>
+        {page.kind === 'file' && file ? <SupportingEditor project={project} path={page.path} bytes={file} text={text} code={code}
+          onCursor={onCursor} onChange={setProject} report={report}
+          download={() => download(new Blob([new Uint8Array(file)]), name)} /> :
+          raw ? <Editor label={skill ? 'SKILL.md' : 'JSON'} mode={skill ? 'markdown' : 'json'} onCursor={onCursor}
           value={skill?.raw ?? draft?.text ?? json(server ?? manifest)}
           onChange={source => skill ? updateSkill(source) : setProject(editJson(project, source))} /> :
           skill && parsed?.data ? <SkillForm data={parsed.data} skill={skill} onChange={updateSkill} onFiles={() => show('attachments')} onCursor={onCursor} /> :
@@ -368,9 +384,11 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
       <span className="divider" />
       <button onClick={() => show('files')}><Package size={14} />Manifest {manifest.manifestVersion}</button>
       <div className="spacer" />
-      {(skill || raw) && <span>Ln {cursor[0]}, Col {cursor[1]}</span>}
-      <span className="encoding">UTF-8</span>
-      {skill ? <span><FileText size={13} />Markdown</span> : <span><FileJson size={13} />JSON</span>}
+      {(skill || raw || text !== undefined) && <span>Ln {cursor[0]}, Col {cursor[1]}</span>}
+      {(!file || text !== undefined) && <span className="encoding">UTF-8</span>}
+      {file && text === undefined ? <span><File size={13} />Binary</span> :
+        mode === 'text' ? <span><FileText size={13} />Text</span> :
+        skill || mode === 'markdown' ? <span><FileText size={13} />Markdown</span> : <span><FileJson size={13} />JSON</span>}
     </footer>
     {notice && <div className={`notice${notice.error ? ' warning' : ''}`} role="status">
       {notice.error ? <AlertCircle size={17} /> : <Check size={17} />}{notice.text}
@@ -406,7 +424,8 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
           <button className="btn primary grow" onClick={() => show('new')}><Plus size={16} />New plugin</button></div>
       </div>}
       {dialog === 'remove' && <div className="fields">
-        <p>Remove <strong>{deleting?.name ?? name}</strong> {deleting ? 'from this browser' : 'from this plugin'}? This can’t be undone.</p>
+        <p>Remove <strong>{deleting?.name ?? (page.kind === 'file' ? page.path : name)}</strong> {deleting ? 'from this browser' : 'from this plugin'}? This can’t be undone.</p>
+        {!deleting && file && <p className="hint">References to this file in other documents won’t be updated.</p>}
         <div className="line"><span className="spacer" /><button className="btn" onClick={() => show()}>Cancel</button>
           <button className="btn primary" onClick={remove}>Remove</button></div>
       </div>}
@@ -416,17 +435,26 @@ export function App({ initial, recent, firstVisit, storageError }: { initial: Pr
         <button className="btn" onClick={() => insertSkills(incoming, true)}><Plus size={15} />Start a new plugin</button>
       </div>}
       {dialog === 'files' && (typeof fileList === 'string' ? <p className="warning">{fileList}</p> :
-        fileList.map(([path, data]) => <button className="file-row" key={path} onClick={() => download(new Blob([new Uint8Array(data)]), path.split('/').at(-1)!)}>
-          <File size={15} /><code>{path}</code><span className="spacer" /><small>{(data.length / 1024).toFixed(1)} KB</small><ArrowDownToLine size={14} />
-        </button>))}
+        fileList.map(([path, data]) => {
+          const editable = Object.hasOwn(supporting, path)
+          const save = () => download(new Blob([new Uint8Array(data)]), basename(path))
+          return <div className="line" key={path}>
+            <button className="file-row grow" title={editable ? 'Open supporting file' : 'Download file'}
+              onClick={editable ? () => navigate({ kind: 'file', path }) : save}>
+              {editable ? <Paperclip size={15} /> : <File size={15} />}<code>{path}</code><span className="spacer" /><small>{fileSize(data.length)}</small>
+            </button>
+            <button className="icon-btn" aria-label={`Download ${path}`} onClick={save}><ArrowDownToLine size={15} /></button>
+          </div>
+        }))}
       {dialog === 'problems' && <>
         {errors.length ? errors.map((item, index) => <button className="file-row" key={index} onClick={() => navigate(item.page, item.code)}>
           <AlertCircle className="warning" size={16} />{item.text}<span className="spacer" /><ChevronRight size={15} />
         </button>) : <p className="line"><CircleCheck size={18} className="teal" />No local issues found.</p>}
         <p className="hint">Studio checks the package and Microsoft’s bundled manifest schema locally. Tenant permissions and server availability aren’t tested.</p>
       </>}
-      {dialog === 'attachments' && skill && page.kind === 'skill' && <Attachments skill={skill}
-        onChange={next => setProject(withSkills(project, skills.with(page.index, next)))} />}
+      {(dialog === 'addFile' || dialog === 'attachments') && <FileManager project={project}
+        skillIndex={dialog === 'attachments' && page.kind === 'skill' ? page.index : undefined}
+        onChange={setProject} open={(next, path) => resetView({ ...next, page: { kind: 'file', path } })} />}
     </Dialog>}
   </div>
 }

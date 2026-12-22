@@ -213,16 +213,20 @@ export async function readArchive(file: File): Promise<{ kind: PackageKind; file
   return { kind, files }
 }
 
-export async function writeArchive(files: Files): Promise<Blob> {
+export function checkArchiveFiles(files: Files): void {
   const entries = Object.entries(files)
   requireValid(entries.length <= MAX_ENTRIES, `Archive exceeds ${MAX_ENTRIES} entries.`)
   const checkPath = pathChecker()
   let total = 0
-  const normalized = entries.map(([path, data]) => {
+  for (const [path, data] of entries) {
     const name = normalizeName(path)
     checkPath(name)
     total = addSize(total, data.length, name)
-    return [name, data]
-  })
+  }
+}
+
+export async function writeArchive(files: Files): Promise<Blob> {
+  checkArchiveFiles(files)
+  const normalized = Object.entries(files).map(([path, data]) => [normalizeName(path), data])
   return new Blob([zipSync(Object.fromEntries(normalized))], { type: 'application/zip' })
 }

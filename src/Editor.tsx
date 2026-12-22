@@ -19,7 +19,7 @@ import './editor.css'
 interface EditorProps {
   value: string
   onChange: (value: string) => void
-  mode: 'json' | 'markdown' | 'instructions'
+  mode: 'json' | 'markdown' | 'instructions' | 'text'
   label: string
   onCursor?: (line: number, column: number) => void
 }
@@ -83,7 +83,7 @@ function markdownSupport(frontmatter: boolean) {
   })
 }
 
-const languages = { json: json(), markdown: markdownSupport(true), instructions: markdownSupport(false) }
+const languages = { json: json(), markdown: markdownSupport(true), instructions: markdownSupport(false), text: [] }
 const basicSetup = {
   foldGutter: false,
   autocompletion: false,

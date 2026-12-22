@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   ArrowUpRight, BookOpen, ChevronDown, ChevronRight, ChevronsUpDown, CloudUpload, FileText,
-  FolderArchive, FolderPlus, Link2, Package, PlugZap, Plus, Scale, Server, Settings2, Sparkles,
+  FileJson, Folder, FolderArchive, FolderPlus, Link2, Package, Paperclip, PlugZap, Plus, Scale, Server, Settings2, Sparkles,
 } from 'lucide-react'
 import { imageUrl } from './icons'
 import { pathOf, skillInfo, type Page, type Project } from './model'
@@ -36,12 +36,21 @@ type Props = {
   create: () => void
   browse: () => void
   files: () => void
+  supporting: string[]
+  addFile: () => void
 }
 
-export function Sidebar({ project, navigate, add, plugins, create, browse, files }: Props) {
+export function Sidebar({ project, navigate, add, plugins, create, browse, files, supporting, addFile }: Props) {
   const { manifest, page, skills } = project
   const servers = manifest.agentConnectors ?? []
   const src = imageUrl(project.files[pathOf(manifest.icons.color)])
+  const folders = new Map<string, string[]>()
+  for (const path of supporting) {
+    const folder = path.slice(0, path.lastIndexOf('/') + 1)
+    const group = folders.get(folder)
+    if (group) group.push(path)
+    else folders.set(folder, [path])
+  }
   return <aside aria-label="Plugin explorer">
     <div className="side-scroll">
       <button className="project-switch" onClick={plugins} title="Switch or create a plugin" aria-label="Switch plugin">
@@ -66,6 +75,19 @@ export function Sidebar({ project, navigate, add, plugins, create, browse, files
             onClick={() => navigate({ kind: 'server', index })}>
             {server.toolSource ? <PlugZap size={15} /> : <Link2 size={15} />}<span>{server.displayName || 'Untitled connector'}</span>
           </button>)}
+        </Collection>
+        <Collection label="Supporting files" icon={<Paperclip size={17} />} count={supporting.length}
+          addLabel="Add supporting file" add={addFile}>
+          {Array.from(folders, ([folder, paths]) => <div className="support-folder" key={folder}>
+            <div className="folder-label" title={folder || 'Plugin root'}>
+              <Folder size={14} />{folder.slice(0, -1) || 'Plugin root'}
+            </div>
+            {paths.map(path => <button key={path} title={path} aria-current={page.kind === 'file' && page.path === path && 'page'}
+              onClick={() => navigate({ kind: 'file', path })}>
+              {/\.json$/i.test(path) ? <FileJson size={15} /> : <FileText size={15} />}
+              <span>{path.slice(folder.length)}</span>
+            </button>)}
+          </div>)}
         </Collection>
       </nav>
     </div>

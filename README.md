@@ -16,11 +16,17 @@ The five-step tour appears once per browser profile. Use **Previous** and **Next
 
 Drafts are stored in IndexedDB for this browser and origin, not synced or encrypted by the studio. Clearing site data removes them. Keep ZIP backups. Only import trusted content.
 
+### Supporting files
+
+Open **Supporting files** in the explorer to edit files grouped by their ZIP folder. You can also select a file from a skill’s **Files** list or from **Package files**. Markdown includes formatting and preview; JSON and other UTF-8 text open in the code editor. Invalid JSON edits are saved as drafts until fixed or discarded. For binary files, use **Download** and **Replace** to keep the original path.
+
+Use **+** next to **Supporting files** to create a text file or attach existing files at the plugin root or inside a skill. Skill attachments can include subfolders and are limited to 20 files, 5 MB per file and 10 MB total. Use **More actions → Remove file** to delete a file; update any references in your instructions. The manifest, icons, skill definitions, agent configuration and connector tool descriptions retain their dedicated editors.
+
 ### Experimental Cowork options
 
 **Plugin settings → Capabilities** lets you select 15 agent capabilities and 10 built-in connector IDs. The 15 capabilities configure only the [declarative agent in the package](https://learn.microsoft.com/en-us/plugins/overview#plugins-and-declarative-agent-actions). They don’t enable features directly in Copilot Cowork. To [extend Cowork itself](https://learn.microsoft.com/en-us/copilot/cowork/cowork-plugin-development), add skills or connectors. Experimental options may break or be removed at any time. Tenant licenses and permissions still apply.
 
-Agent capabilities are saved in the package’s [declarative agent manifest](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9). Studio creates a v1.9 file on first use and references it from `copilotAgents.declarativeAgents` in `manifest.json`. Use **Agent JSON** to edit instructions and scope individual sources. Scenario models need model IDs. Embedded knowledge includes up to 10 Word, PowerPoint, Excel, TXT or PDF files of up to 1 MB each in the ZIP. Review them before sharing.
+**Agent capabilities** starts collapsed so Cowork connectors are immediately visible. Expand it to configure the package’s [declarative agent manifest](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9). Studio creates a v1.9 file on first use and references it from `copilotAgents.declarativeAgents` in `manifest.json`. Use **Agent JSON** to edit instructions and scope individual sources. Scenario models need model IDs. Embedded knowledge includes up to 10 Word, PowerPoint, Excel, TXT or PDF files of up to 1 MB each in the ZIP. Review them before sharing.
 
 **Built-in connector presets target Copilot Cowork.** Other Copilot products may not recognize these IDs. Presets add [package-level `agentConnectors` references](https://learn.microsoft.com/en-us/plugins/configure-plugin-mcp-servers), not remote endpoints or declarative agent actions. They share the 10-connector limit with custom MCP servers. You can also select a preset under **Connectors → + → Existing connector**. `Dataverse` enables knowledge search; `shared_dataverse` selects the native tools. A configured SharePoint SPFx MCP endpoint is recognized without rewriting its existing ID or authentication.
 

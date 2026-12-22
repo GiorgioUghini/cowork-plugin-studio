@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Check, CircleHelp, FlaskConical, ImageUp, Maximize2, Minimize2, Paperclip, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { Check, CircleHelp, FlaskConical, ImageUp, Maximize2, Minimize2, Paperclip, RotateCcw, Upload } from 'lucide-react'
 import { Editor } from './Editor'
 import { Capabilities } from './Capabilities'
 import { updateManifest } from './cowork'
-import { checkCompanions } from './archive'
 import { changeVersion, editSkill, message, pathOf, safePath, validName, type Manifest, type Project, type Skill, type readSkill } from './model'
 import { versions } from './manifestValidation'
 import { imageUrl, processIcon } from './icons'
@@ -54,50 +53,6 @@ export function SkillForm({ skill, data, onChange, onFiles, onCursor }: {
       </section>
     </div>
   )
-}
-
-export function Attachments({ skill, onChange }: { skill: Skill; onChange: (skill: Skill) => void }) {
-  const [folder, setFolder] = useState('references')
-  const [error, setError] = useState('')
-  async function attach(input: File[]) {
-    const files = { ...skill.files }
-    try {
-      for (const file of input) {
-        const name = folder ? `${folder}/${file.name}` : file.name
-        if (Object.hasOwn(files, name)) throw new Error(`${name} already exists. Remove it before replacing.`)
-        if (file.size > 5 * 1024 * 1024) throw new Error('Files cannot exceed 5 MB each.')
-        files[name] = new Uint8Array(await file.arrayBuffer())
-        checkCompanions(files)
-      }
-      setError('')
-      onChange({ ...skill, files })
-    } catch (err) { setError(message(err)) }
-  }
-  return <div className="fields">
-    <p className="hint">Reference these paths in your instructions. Up to 20 files, 5 MB per file and 10 MB total.</p>
-    {Object.entries(skill.files).map(([name, bytes]) => <div className="line file-row" key={name}>
-      <code>{name}</code><span className="spacer" /><small>{Math.ceil(bytes.length / 1024)} KB</small>
-      <button className="icon-btn" aria-label={`Remove ${name}`} onClick={() => {
-        const files = { ...skill.files }
-        delete files[name]
-        onChange({ ...skill, files })
-      }}><Trash2 size={16} /></button>
-    </div>)}
-    <div className="line">
-      <label className="field grow"><span>Destination</span>
-        <select value={folder} onChange={e => setFolder(e.target.value)}>
-          <option value="references">references/</option><option value="assets">assets/</option>
-          <option value="scripts">scripts/</option><option value="">Skill root</option>
-        </select>
-      </label>
-      <label className="btn upload"><Upload size={16} /> Add files
-        <input aria-label="Add companion files" type="file" multiple onChange={e => {
-          void attach(Array.from(e.target.files ?? [])); e.target.value = ''
-        }} />
-      </label>
-    </div>
-    {error && <p className="warning" role="alert">{error}</p>}
-  </div>
 }
 
 const tabs = ['General', 'Developer', 'Capabilities'] as const

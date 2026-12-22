@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Braces, Check, FlaskConical, List, Paperclip, Search, X } from 'lucide-react'
+import { Braces, Check, ChevronDown, ChevronRight, FlaskConical, List, Paperclip, Search, X } from 'lucide-react'
 import {
   agentIssues, capabilities, checkKnowledgeFile, knowledgeExtensions, knowledgePath, matchesPreset,
   presets, readAgent, setCapabilities, type Capability,
@@ -31,16 +31,24 @@ function Option({ id, label, hint, checked, disabled, onToggle, children }: {
 type Props = { project: Project; onChange: (project: Project) => void; report: (text: string) => void }
 
 export function Capabilities({ project, onChange, report }: Props) {
-  const [query, setQuery] = useState('')
-  const [source, setSource] = useState(false)
+  const [view, setView] = useState({ expanded: false, source: false })
+  const [search, setSearch] = useState({ query: '', expanded: true, source: false })
+  const filter = search.query.trim().toLowerCase()
+  const { expanded, source } = filter ? search : view
   const state = readAgent(project)
+  const showSource = source && !!state.path
   const selected = state.agent?.capabilities ?? []
   const connectors = project.manifest.agentConnectors ?? []
   const problem = state.error ?? agentIssues(project, state)[0]?.text
   const older = state.agent && state.agent.version !== 'v1.9'
-  const matches = (item: readonly string[]) => item.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  const matches = (item: readonly string[]) => item.join(' ').toLowerCase().includes(filter)
   const visibleCapabilities = capabilities.filter(matches)
   const visibleConnectors = presets.filter(matches)
+
+  function updateView(changes: Partial<typeof view>) {
+    if (filter) setSearch({ ...search, ...changes })
+    else setView({ ...view, ...changes })
+  }
 
   function toggle(name: string, current?: Capability) {
     if (current) {
@@ -81,26 +89,32 @@ export function Capabilities({ project, onChange, report }: Props) {
     </div>
     <div className="cowork-filter field">
       <Search size={16} />
-      <input type="search" aria-label="Filter capabilities and connectors" placeholder="Find a capability or connector…" value={query} onChange={e => setQuery(e.target.value)} />
+      <input type="search" aria-label="Filter capabilities and connectors" placeholder="Find a capability or connector…"
+        value={search.query} onChange={e => setSearch({ query: e.target.value, expanded: true, source: false })} />
     </div>
-    {(visibleCapabilities.length > 0 || source) && <section className="cowork-section">
+    {visibleCapabilities.length > 0 && <section className="cowork-section">
       <div className="line">
-        <h3>Agent capabilities</h3>
-        <span className="counter">{selected.length}</span><span className="spacer" />
-        {state.path && <button className="text-btn" onClick={() => setSource(!source)}>
+        <h3 className="spacer">
+          <button type="button" className="line agent-toggle" aria-expanded={expanded} aria-controls="agent-options"
+            aria-description={`${selected.length} selected`} onClick={() => updateView({ expanded: !expanded })}>
+            {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            Agent capabilities<span className="counter" aria-hidden="true">{selected.length}</span>
+          </button>
+        </h3>
+        {expanded && state.path && <button className="text-btn" onClick={() => updateView({ source: !source })}>
           {source ? <><List size={15} />Options</> : <><Braces size={15} />Agent JSON</>}
         </button>}
       </div>
-      <p className="hint"><strong>Declarative agent only.</strong> These settings don’t enable features directly in Copilot Cowork. To extend Cowork itself, add skills or connectors. Your tenant’s licenses and permissions still apply.</p>
+      {expanded && <p className="hint"><strong>Declarative agent only.</strong> These settings don’t enable features directly in Copilot Cowork. To extend Cowork itself, add skills or connectors. Your tenant’s licenses and permissions still apply.</p>}
       {problem && <p role="alert" className="warning hint">{problem}</p>}
       {older && <p className="hint">This agent uses {state.agent?.version}. Options require v1.9. Review the file in Agent JSON before upgrading.</p>}
-      {source && state.path ? <div className="agent-source">
-        <code>{state.path}</code>
-        <Editor label="Agent JSON" mode="json" value={state.source} onChange={text => onChange({
-          ...project, generatedAgent: undefined, files: { ...project.files, [state.path]: encode(text) },
-        })} />
-      </div> : <div className="cowork-options">
-        {visibleCapabilities.map(([name, description]) => {
+      <div id="agent-options" hidden={!expanded} className={showSource ? 'agent-source' : 'cowork-options'}>
+        {showSource ? <>
+          <code>{state.path}</code>
+          <Editor label="Agent JSON" mode="json" value={state.source} onChange={text => onChange({
+            ...project, generatedAgent: undefined, files: { ...project.files, [state.path]: encode(text) },
+          })} />
+        </> : visibleCapabilities.map(([name, description]) => {
           const current = selected.find(c => c.name === name)
           return <Option key={name} id={name} label={description} checked={!!current}
             disabled={!!state.error || older} onToggle={() => toggle(name, current)}>
@@ -127,7 +141,7 @@ export function Capabilities({ project, onChange, report }: Props) {
             </div>}
           </Option>
         })}
-      </div>}
+      </div>
     </section>}
     {!!visibleConnectors.length && <section className="cowork-section">
       <div className="line"><h3>Built-in connectors</h3><span className="counter">{connectors.length} / 10</span><Experimental /></div>
