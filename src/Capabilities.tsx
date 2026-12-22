@@ -31,10 +31,10 @@ function Option({ id, label, hint, checked, disabled, onToggle, children }: {
 type Props = { project: Project; onChange: (project: Project) => void; report: (text: string) => void }
 
 export function Capabilities({ project, onChange, report }: Props) {
-  const [view, setView] = useState({ expanded: false, source: false })
-  const [search, setSearch] = useState({ query: '', expanded: true, source: false })
+  const [view, setView] = useState({ agentOpen: false, connectorsOpen: false, source: false })
+  const [search, setSearch] = useState({ query: '', agentOpen: true, connectorsOpen: true, source: false })
   const filter = search.query.trim().toLowerCase()
-  const { expanded, source } = filter ? search : view
+  const { agentOpen, connectorsOpen, source } = filter ? search : view
   const state = readAgent(project)
   const showSource = source && !!state.path
   const selected = state.agent?.capabilities ?? []
@@ -90,25 +90,25 @@ export function Capabilities({ project, onChange, report }: Props) {
     <div className="cowork-filter field">
       <Search size={16} />
       <input type="search" aria-label="Filter capabilities and connectors" placeholder="Find a capability or connector…"
-        value={search.query} onChange={e => setSearch({ query: e.target.value, expanded: true, source: false })} />
+        value={search.query} onChange={e => setSearch({ query: e.target.value, agentOpen: true, connectorsOpen: true, source: false })} />
     </div>
     {visibleCapabilities.length > 0 && <section className="cowork-section">
       <div className="line">
         <h3 className="spacer">
-          <button type="button" className="line agent-toggle" aria-expanded={expanded} aria-controls="agent-options"
-            aria-description={`${selected.length} selected`} onClick={() => updateView({ expanded: !expanded })}>
-            {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          <button type="button" className="line capability-toggle" aria-expanded={agentOpen} aria-controls="agent-options"
+            aria-description={`${selected.length} selected`} onClick={() => updateView({ agentOpen: !agentOpen })}>
+            {agentOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
             Agent capabilities<span className="counter" aria-hidden="true">{selected.length}</span>
           </button>
         </h3>
-        {expanded && state.path && <button className="text-btn" onClick={() => updateView({ source: !source })}>
+        {agentOpen && state.path && <button className="text-btn" onClick={() => updateView({ source: !source })}>
           {source ? <><List size={15} />Options</> : <><Braces size={15} />Agent JSON</>}
         </button>}
       </div>
-      {expanded && <p className="hint"><strong>Declarative agent only.</strong> These settings don’t enable features directly in Copilot Cowork. To extend Cowork itself, add skills or connectors. Your tenant’s licenses and permissions still apply.</p>}
+      {agentOpen && <p className="hint"><strong>Declarative agent only.</strong> These settings don’t enable features directly in Copilot Cowork. To extend Cowork itself, add skills or connectors. Your tenant’s licenses and permissions still apply.</p>}
       {problem && <p role="alert" className="warning hint">{problem}</p>}
       {older && <p className="hint">This agent uses {state.agent?.version}. Options require v1.9. Review the file in Agent JSON before upgrading.</p>}
-      <div id="agent-options" hidden={!expanded} className={showSource ? 'agent-source' : 'cowork-options'}>
+      <div id="agent-options" hidden={!agentOpen} className={showSource ? 'agent-source' : 'cowork-options'}>
         {showSource ? <>
           <code>{state.path}</code>
           <Editor label="Agent JSON" mode="json" value={state.source} onChange={text => onChange({
@@ -144,9 +144,16 @@ export function Capabilities({ project, onChange, report }: Props) {
       </div>
     </section>}
     {!!visibleConnectors.length && <section className="cowork-section">
-      <div className="line"><h3>Built-in connectors</h3><span className="counter">{connectors.length} / 10</span><Experimental /></div>
-      <p className="hint"><strong>For Copilot Cowork.</strong> These preset IDs don’t add actions to a declarative agent. Other Copilot products may not recognize them. The 10-connector limit includes custom MCP servers.</p>
-      <div className="cowork-options">
+      <h3>
+        <button type="button" className="line capability-toggle" aria-label="Built-in connectors"
+          aria-expanded={connectorsOpen} aria-controls="connector-options" aria-description={`Experimental. ${connectors.length} of 10 connectors used`}
+          onClick={() => updateView({ connectorsOpen: !connectorsOpen })}>
+          {connectorsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          <span>Built-in connectors</span><span className="counter">{connectors.length} / 10</span><Experimental />
+        </button>
+      </h3>
+      {connectorsOpen && <p className="hint"><strong>For Copilot Cowork.</strong> These preset IDs don’t add actions to a declarative agent. Other Copilot products may not recognize them. The 10-connector limit includes custom MCP servers.</p>}
+      <div id="connector-options" hidden={!connectorsOpen} className="cowork-options">
         {visibleConnectors.map(([id, displayName, detail]) => {
           const existing = connectors.find(c => matchesPreset(c, id))
           const configured = !!existing?.toolSource

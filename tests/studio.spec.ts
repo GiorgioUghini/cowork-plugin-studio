@@ -105,15 +105,18 @@ test('MCP authentication, tool flags, metadata, invalid JSON recovery and export
   expect(JSON.parse(strFromU8(files[server.mcpToolDescription.file.slice(2)])).tools[0].annotations.readOnlyHint).toBe(true)
 })
 
-test('agent capabilities start collapsed and filtering temporarily reveals matching options', async ({ page }) => {
+test('capabilities and built-in connectors start collapsed and filtering temporarily reveals matches', async ({ page }) => {
   await button(page, 'Plugin settings').click()
   await button(page, 'Capabilities').click()
   const disclosure = button(page, 'Agent capabilities')
+  const connectors = button(page, 'Built-in connectors')
   const filter = page.getByLabel('Filter capabilities and connectors')
   const web = page.getByRole('checkbox', { name: 'WebSearch' })
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
   await expect(web).toBeHidden()
-  await expect(page.getByRole('checkbox', { name: 'shared_dataverse' })).toBeVisible()
+  await expect(connectors).toHaveAttribute('aria-expanded', 'false')
+  await expect(connectors.getByText('Experimental')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'shared_dataverse' })).toBeHidden()
   await expect(page.getByText('Read user identity')).toBeVisible()
 
   await filter.fill('search the web')
@@ -134,7 +137,13 @@ test('agent capabilities start collapsed and filtering temporarily reveals match
   await expect(page.getByRole('checkbox', { name: 'shared_dataverse' })).toBeVisible()
   await filter.clear()
   await expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  await expect(connectors).toHaveAttribute('aria-expanded', 'false')
+  await connectors.press('Enter')
+  await expect(page.getByRole('checkbox', { name: 'shared_dataverse' })).toBeVisible()
   await expect(web).toBeChecked()
+  await connectors.press('Space')
+  await expect(connectors).toHaveAttribute('aria-expanded', 'false')
+  await expect(connectors.getByText('Experimental')).toBeVisible()
 })
 
 test('select all experimental Cowork options, configure required inputs and round-trip the generated files', async ({ page }) => {
@@ -145,10 +154,13 @@ test('select all experimental Cowork options, configure required inputs and roun
   await expect(page.getByText(/may break or be removed at any time/)).toBeVisible()
   const disclosure = button(page, 'Agent capabilities')
   await disclosure.click()
+  const connectors = button(page, 'Built-in connectors')
+  await connectors.click()
   const names = ['WebSearch', 'OneDriveAndSharePoint', 'Email', 'TeamsMessages', 'Meetings', 'People', 'GraphicArt',
     'GraphConnectors', 'Dataverse', 'EmailActions', 'MeetingActions', 'ScenarioModels', 'EmbeddedKnowledge', 'Fabric', 'CodeInterpreter']
-  const ids = ['shared_dataverse', 'shared_dynamicsax', 'shared_d365_sales', 'shared_d365_cs', 'shared_d365_cs_legacy',
-    'shared_d365_ci', 'shared_powerapps_appagents', 'shared_azure_devops', 'shared_appiq', 'shared_sharepoint']
+  const ids = ['shared_dataverse', 'shared_dynamicsax', 'shared_d365_sales', 'shared_d365_cs',
+    'shared_d365_ci', 'shared_azure_devops', 'shared_appiq', 'shared_sharepoint']
+  await expect(page.getByRole('checkbox', { name: /^shared_/ })).toHaveCount(ids.length)
   for (const name of [...names, ...ids]) await page.getByRole('checkbox', { name, exact: true }).check()
   await expect(button(page, '2 issues')).toBeVisible()
   await disclosure.click()
@@ -166,6 +178,7 @@ test('select all experimental Cowork options, configure required inputs and roun
   await expect(page.getByText('Saved in this browser')).toBeVisible()
   await page.reload()
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  await expect(connectors).toHaveAttribute('aria-expanded', 'false')
   await expect(disclosure).toHaveAccessibleDescription(`${names.length} selected`)
   await disclosure.click()
   await expect(page.getByRole('checkbox', { name: 'WebSearch' })).toBeChecked()
@@ -182,6 +195,8 @@ test('select all experimental Cowork options, configure required inputs and roun
   expect(strFromU8(files['knowledge/notes.txt'])).toBe('Context')
   await page.getByLabel('Import files').setInputFiles(zip)
   await button(page, 'Capabilities').click()
+  await expect(connectors).toHaveAttribute('aria-expanded', 'false')
+  await connectors.click()
   await expect(page.getByRole('checkbox', { name: 'shared_dataverse' })).toBeChecked()
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
   await disclosure.click()
@@ -191,12 +206,18 @@ test('select all experimental Cowork options, configure required inputs and roun
 test('presets stay in sync with the explorer and respect the ten-connector limit', async ({ page }) => {
   await button(page, 'Add MCP server').click()
   await page.getByLabel('Connector source').selectOption('reference')
-  await page.getByLabel('Cowork preset').selectOption('shared_azure_devops')
+  const preset = page.getByLabel('Cowork preset')
+  await expect(preset.locator('option[value="shared_d365_cs_legacy"], option[value="shared_powerapps_appagents"]')).toHaveCount(0)
+  await page.getByLabel('Connector ID').fill('custom-reference')
+  await button(page, 'Add MCP server').click()
+  await page.getByLabel('Connector source').selectOption('reference')
+  await preset.selectOption('shared_azure_devops')
   await expect(page.getByLabel('Connector ID')).toHaveValue('shared_azure_devops')
   await button(page, 'Plugin settings').click()
   await button(page, 'Capabilities').click()
+  await button(page, 'Built-in connectors').click()
   await expect(page.getByRole('checkbox', { name: 'shared_azure_devops' })).toBeChecked()
-  for (const id of ['shared_dataverse', 'shared_dynamicsax', 'shared_d365_sales', 'shared_d365_cs', 'shared_d365_cs_legacy', 'shared_d365_ci', 'shared_appiq'])
+  for (const id of ['shared_dataverse', 'shared_dynamicsax', 'shared_d365_sales', 'shared_d365_cs', 'shared_d365_ci', 'shared_appiq'])
     await page.getByText(id, { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'shared_sharepoint' })).toBeDisabled()
   await page.getByText('shared_azure_devops', { exact: true }).click()

@@ -11,7 +11,7 @@
 }
 .cowork-intro { display: flex; align-items: center; gap: 10px; }
 .tab-row button { display: inline-flex; align-items: center; gap: 5px; }
-.settings h3 + p.hint { margin-top: -14px; }
+.settings > h3 + p.hint { margin-top: -14px; }
 .cowork-filter { position: relative; }
 .cowork-filter svg { position: absolute; top: 14px; left: 14px; color: var(--muted); }
 .cowork-filter input[type="search"] { padding-left: 39px; }
@@ -19,9 +19,9 @@
 .cowork-section > [hidden] { display: none; }
 .settings h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .cowork-section .counter { padding-inline: 6px; text-align: center; }
-.agent-toggle { width: 100%; min-height: 36px; border-radius: 6px; text-align: left; }
-.agent-toggle svg { color: var(--muted); }
-.agent-toggle:hover { background: var(--surface); }
+.capability-toggle { width: 100%; min-height: 36px; border-radius: 6px; text-align: left; flex-wrap: wrap; }
+.capability-toggle > svg { color: var(--muted); }
+.capability-toggle:hover { background: var(--surface); }
 .cowork-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
